@@ -1,0 +1,29 @@
+# Build
+build/
+build-*/
+CMakeFiles/
+CMakeCache.txt
+
+# Simulation output
+results/
+backups/
+fieldmaps/
+
+# Data
+*.root
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Temporary files
+*.log
+*.tmp
+
+# IDE
+.vscode/
+.idea/
+
+# Credentials
+.env

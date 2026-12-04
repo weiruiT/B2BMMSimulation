@@ -1,0 +1,7 @@
+build*/
+/archive/
+__pycache__/
+*.pyc
+/results/
+/field/maps/
+/field/cases/*/PRNSOL.lis

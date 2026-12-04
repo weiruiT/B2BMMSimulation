@@ -1,0 +1,553 @@
+
+FINISH
+/CLEAR,START
+/FILNAME,B2B_MM
+/PREP7
+
+! ============================================================
+! B2B Micromegas V1.0
+! Electrostatic basis field generation for Garfield++
+!
+! Length: mm
+! Potential: V
+! Nominal drift field: V/cm
+!
+! A side: positive Z
+! B side: negative Z
+! ============================================================
+
+! ============================================================
+! 1. Geometry parameters
+! ============================================================
+
+mesh_no = 325
+pitch   = 25.4/mesh_no
+wire_d  = 0.023
+wire_r  = wire_d/2
+
+gap_a   = 0.100
+gap_b   = 0.100
+
+drift_a = 3.000
+drift_b = 3.000
+
+pcb_h   = 2.000
+eps_pcb = 4.2
+
+! Initial mesh sizes (mm)
+h_global = 0.015
+h_wire   = 0.003
+
+! Generate one extra direct solution for validation
+do_check = 1
+
+! Validation working point
+hv_a = 650
+ed_a = 3500
+
+hv_b = 700
+ed_b = 1000
+
+! ============================================================
+! 2. Derived coordinates
+! ============================================================
+
+midxy = pitch/2
+
+! A side
+za  = pcb_h/2
+zma = za + gap_a + wire_r
+zca = za + gap_a + wire_d + drift_a
+
+! B side
+zb  = -pcb_h/2
+zmb = zb - gap_b - wire_r
+zcb = zb - gap_b - wire_d - drift_b
+
+! ============================================================
+! 3. Element and material definitions
+! ============================================================
+
+/PMETH,OFF,1
+KEYW,PR_ELMAG,1
+KEYW,MAGELC,1
+
+ET,1,SOLID123
+KEYOPT,1,5,2
+
+! Material 1: Gas
+MP,PERX,1,1.0
+
+! Material 2: PCB
+MP,PERX,2,eps_pcb
+
+! Materials 3 and 4: Mesh A and Mesh B
+! All their nodes will be fixed at electrode potentials.
+! PERX=10 is only a numerical material marker.
+! It is NOT the physical permittivity of the metal.
+
+MP,PERX,3,10.0
+MP,PERX,4,10.0
+
+CSYS,0
+WPCSYS,-1,0
+
+! ============================================================
+! 4. Gas and PCB volumes
+! ============================================================
+
+! Central PCB
+BLOCK,0,pitch,0,pitch,zb,za
+
+ALLSEL,ALL
+*GET,vpcb,VOLU,0,NUM,MAX
+
+! Gas volume A
+BLOCK,0,pitch,0,pitch,za,zca
+
+ALLSEL,ALL
+*GET,vga,VOLU,0,NUM,MAX
+
+! Gas volume B
+BLOCK,0,pitch,0,pitch,zcb,zb
+
+ALLSEL,ALL
+*GET,vgb,VOLU,0,NUM,MAX
+
+! ============================================================
+! 5. Mesh A geometry
+! Two orthogonal cylinders at the same Z
+! ============================================================
+
+! Wire along global X
+! Local working-plane normal = global +X
+
+WPLANE,-1,0,midxy,zma,0,midxy+1,zma,0,midxy,zma+1
+
+CYLIND,0,wire_r,0,pitch,0,360
+
+ALLSEL,ALL
+*GET,vax,VOLU,0,NUM,MAX
+
+! Wire along global Y
+! Local working-plane normal = global +Y
+
+WPLANE,-1,midxy,0,zma,midxy,0,zma+1,midxy+1,0,zma
+
+CYLIND,0,wire_r,0,pitch,0,360
+
+ALLSEL,ALL
+*GET,vay,VOLU,0,NUM,MAX
+
+! ============================================================
+! 6. Mesh B geometry
+! ============================================================
+
+! Wire along global X
+
+WPLANE,-1,0,midxy,zmb,0,midxy+1,zmb,0,midxy,zmb+1
+
+CYLIND,0,wire_r,0,pitch,0,360
+
+ALLSEL,ALL
+*GET,vbx,VOLU,0,NUM,MAX
+
+! Wire along global Y
+
+WPLANE,-1,midxy,0,zmb,midxy,0,zmb+1,midxy+1,0,zmb
+
+CYLIND,0,wire_r,0,pitch,0,360
+
+ALLSEL,ALL
+*GET,vby,VOLU,0,NUM,MAX
+
+WPCSYS,-1,0
+CSYS,0
+
+! ============================================================
+! 7. Boolean operations
+! ============================================================
+
+! Merge the two wires on side A
+VADD,vax,vay
+
+ALLSEL,ALL
+SELTOL,1e-6
+
+VSEL,S,LOC,Z,zma-wire_r,zma+wire_r
+*GET,nvol,VOLU,0,COUNT
+
+*IF,nvol,NE,1,THEN
+    *MSG,FATAL,nvol
+    Mesh A volume identification failed. Count = %I
+*ENDIF
+
+*GET,vma,VOLU,0,NUM,MIN
+
+! Subtract Mesh A from gas A but retain the mesh volume
+ALLSEL,ALL
+VSBV,vga,vma,,DELETE,KEEP
+
+! Merge the two wires on side B
+ALLSEL,ALL
+VADD,vbx,vby
+
+ALLSEL,ALL
+VSEL,S,LOC,Z,zmb-wire_r,zmb+wire_r
+*GET,nvol,VOLU,0,COUNT
+
+*IF,nvol,NE,1,THEN
+    *MSG,FATAL,nvol
+    Mesh B volume identification failed. Count = %I
+*ENDIF
+
+*GET,vmb,VOLU,0,NUM,MIN
+
+! Subtract Mesh B from gas B but retain the mesh volume
+ALLSEL,ALL
+VSBV,vgb,vmb,,DELETE,KEEP
+
+! Glue all shared interfaces
+ALLSEL,ALL
+VGLUE,ALL
+
+ALLSEL,ALL
+*GET,nvol,VOLU,0,COUNT
+
+! Expected volumes:
+! Gas A + Gas B + PCB + Mesh A + Mesh B
+
+*IF,nvol,NE,5,THEN
+    *MSG,FATAL,nvol
+    Unexpected number of volumes after Boolean operations: %I
+*ENDIF
+
+! ============================================================
+! 8. Material assignment after Boolean operations
+! ============================================================
+
+CSYS,0
+ALLSEL,ALL
+
+! Default: gas
+VATT,1,,1
+
+! Central PCB
+VSEL,S,LOC,Z,-pcb_h/4,pcb_h/4
+*GET,nvol,VOLU,0,COUNT
+
+*IF,nvol,NE,1,THEN
+    *MSG,FATAL,nvol
+    PCB volume identification failed. Count = %I
+*ENDIF
+
+VATT,2,,1
+CM,VOL_PCB,VOLU
+
+! Mesh A
+ALLSEL,ALL
+VSEL,S,LOC,Z,zma-wire_r,zma+wire_r
+*GET,nvol,VOLU,0,COUNT
+
+*IF,nvol,NE,1,THEN
+    *MSG,FATAL,nvol
+    Mesh A material assignment failed. Count = %I
+*ENDIF
+
+VATT,3,,1
+CM,VOL_MESH_A,VOLU
+
+! Mesh B
+ALLSEL,ALL
+VSEL,S,LOC,Z,zmb-wire_r,zmb+wire_r
+*GET,nvol,VOLU,0,COUNT
+
+*IF,nvol,NE,1,THEN
+    *MSG,FATAL,nvol
+    Mesh B material assignment failed. Count = %I
+*ENDIF
+
+VATT,4,,1
+CM,VOL_MESH_B,VOLU
+
+ALLSEL,ALL
+
+! Geometry inspection
+/PNUM,VOLU,1
+VPLOT
+VLIST,ALL
+
+! ============================================================
+! 9. Finite element mesh
+! ============================================================
+
+MSHAPE,1,3D
+MSHKEY,0
+
+SMRTSIZE,OFF
+ESIZE,h_global
+
+! Refine geometric lines associated with both meshes
+CMSEL,S,VOL_MESH_A
+CMSEL,A,VOL_MESH_B
+
+ASLV,S
+LSLA,S
+
+LESIZE,ALL,h_wire
+
+ALLSEL,ALL
+VMESH,ALL
+
+! Compress numbering BEFORE exporting any solution
+ALLSEL,ALL
+NUMCMP,NODE
+NUMCMP,ELEM
+
+! ============================================================
+! 10. Electrode node components
+! ============================================================
+
+CSYS,0
+SELTOL,1e-7
+
+! Both effective anode surfaces
+NSEL,S,LOC,Z,za
+NSEL,A,LOC,Z,zb
+CM,N_ANODE,NODE
+*GET,n_an,NODE,0,COUNT
+
+! Cathode A
+ALLSEL,ALL
+NSEL,S,LOC,Z,zca
+CM,N_CATHODE_A,NODE
+*GET,n_ca,NODE,0,COUNT
+
+! Cathode B
+ALLSEL,ALL
+NSEL,S,LOC,Z,zcb
+CM,N_CATHODE_B,NODE
+*GET,n_cb,NODE,0,COUNT
+
+! All nodes of Mesh A
+ALLSEL,ALL
+ESEL,S,MAT,,3
+NSLE,S,ALL
+CM,N_MESH_A,NODE
+*GET,n_ma,NODE,0,COUNT
+
+! All nodes of Mesh B
+ALLSEL,ALL
+ESEL,S,MAT,,4
+NSLE,S,ALL
+CM,N_MESH_B,NODE
+*GET,n_mb,NODE,0,COUNT
+
+! Check that no electrode component is empty
+n_min = MIN(n_an,n_ca,n_cb,n_ma,n_mb)
+
+*IF,n_min,LE,0,THEN
+    *MSG,FATAL
+    At least one electrode node component is empty.
+*ENDIF
+
+! Check overlap between electrode node components
+ALLSEL,ALL
+CMSEL,S,N_ANODE
+CMSEL,A,N_CATHODE_A
+CMSEL,A,N_CATHODE_B
+CMSEL,A,N_MESH_A
+CMSEL,A,N_MESH_B
+
+*GET,n_union,NODE,0,COUNT
+
+n_sum = n_an+n_ca+n_cb+n_ma+n_mb
+
+*IF,n_union,NE,n_sum,THEN
+    *MSG,FATAL
+    Electrode node components overlap.
+*ENDIF
+
+ALLSEL,ALL
+
+! No explicit lateral VOLT constraints are imposed.
+! The lateral boundaries use natural zero-flux conditions.
+
+! ============================================================
+! 11. Export common field-map files
+! ============================================================
+
+ALLSEL,ALL
+CSYS,0
+
+/PNUM,MAT,1
+EPLOT
+
+/PAGE,10000,132,10000,132
+
+/OUTPUT,NLIST,lis
+NLIST,,,,COORD
+/OUTPUT
+
+/OUTPUT,ELIST,lis
+ELIST
+/OUTPUT
+
+/OUTPUT,MPLIST,lis
+MPLIST
+/OUTPUT
+
+! Save geometry and mesh information for Python
+*GET,nn,NODE,0,COUNT
+*GET,ne,ELEM,0,COUNT
+
+*CFOPEN,geometry,txt
+
+*VWRITE,pitch,gap_a,gap_b
+(3E24.16)
+
+*VWRITE,drift_a,drift_b,pcb_h
+(3E24.16)
+
+*VWRITE,nn,ne,wire_d
+(3E24.16)
+
+*CFCLOS
+
+SAVE
+FINISH
+
+! ============================================================
+! 12. Basis voltage configurations
+!
+! Row 1 = Mesh A
+! Row 2 = Cathode A
+! Row 3 = Mesh B
+! Row 4 = Cathode B
+! ============================================================
+
+*DIM,bc,ARRAY,4,5
+
+! AMP_A
+bc(1,1) = -1,-1,0,0
+
+! DRIFT_A
+bc(1,2) = 0,-1,0,0
+
+! AMP_B
+bc(1,3) = 0,0,-1,-1
+
+! DRIFT_B
+bc(1,4) = 0,0,0,-1
+
+! Direct solution for verification
+bc(1,5) = -hv_a
+bc(2,5) = -hv_a-ed_a*drift_a/10
+
+bc(3,5) = -hv_b
+bc(4,5) = -hv_b-ed_b*drift_b/10
+
+n_cases = 4+do_check
+
+! ============================================================
+! 13. Solve the basis fields
+! ============================================================
+
+*DO,ib,1,n_cases
+
+    FINISH
+    /SOLU
+
+    ALLSEL,ALL
+    ANTYPE,STATIC,NEW
+
+    EQSLV,SPARSE
+
+    ! Delete all previous voltage constraints
+    DDELE,ALL,VOLT
+
+    ! Ground both effective anode surfaces
+    D,N_ANODE,VOLT,0
+
+    ! Apply basis excitation
+    D,N_MESH_A,VOLT,bc(1,ib)
+    D,N_CATHODE_A,VOLT,bc(2,ib)
+
+    D,N_MESH_B,VOLT,bc(3,ib)
+    D,N_CATHODE_B,VOLT,bc(4,ib)
+
+    ALLSEL,ALL
+
+    OUTRES,ALL,ALL
+    SOLVE
+
+    FINISH
+    /POST1
+
+    SET,LAST
+    ALLSEL,ALL
+    CSYS,0
+
+    /GRAPHICS,FULL
+    /PAGE,10000,132,10000,132
+
+    ! High-precision nodal potentials
+    /FORMAT,10,E,24,16
+
+    *IF,ib,EQ,1,THEN
+
+        /OUTPUT,PHI_AMP_A,lis
+        PRNSOL,VOLT
+        /OUTPUT
+
+    *ELSEIF,ib,EQ,2,THEN
+
+        /OUTPUT,PHI_DRIFT_A,lis
+        PRNSOL,VOLT
+        /OUTPUT
+
+    *ELSEIF,ib,EQ,3,THEN
+
+        /OUTPUT,PHI_AMP_B,lis
+        PRNSOL,VOLT
+        /OUTPUT
+
+    *ELSEIF,ib,EQ,4,THEN
+
+        /OUTPUT,PHI_DRIFT_B,lis
+        PRNSOL,VOLT
+        /OUTPUT
+
+    *ELSE
+
+        /OUTPUT,DIRECT_CHECK,lis
+        PRNSOL,VOLT
+        /OUTPUT
+
+    *ENDIF
+
+    FINISH
+
+*ENDDO
+
+! ============================================================
+! 14. Diagnostic plots
+! ============================================================
+
+/POST1
+SET,LAST
+ALLSEL,ALL
+
+/GRAPHICS,POWER
+/EFACET,2
+/ESHAPE,1
+
+/TITLE,B2B Micromegas - Electric Field Magnitude
+PLNSOL,EF,SUM
+
+FINISH
+SAVE
+
+! ============================================================
+! END
+! ============================================================
