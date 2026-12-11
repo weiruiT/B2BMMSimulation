@@ -1,4 +1,5 @@
 #include "TransportObservables.hh"
+#include "ElectronTransport.hh"
 #include <iostream>
 
 namespace {
@@ -53,6 +54,17 @@ int main() {
     try { b2b::reconstructStepPaths({primary, secondary}, {p0, p1}); }
     catch (const std::runtime_error&) { threw = true; }
     check(threw, "missing secondary callback must fail");
+    const b2b::Geometry g(b2b::fs::path(__FILE__).parent_path()/"fixtures/phase2_geometry");
+    b2b::TransportObservation synthetic;
+    synthetic.paths={{point(.2,0),point(.111,1)},
+                     {point(.111,.5),point(.109,1),point(.111,2),point(.109,3)},
+                     {point(.109,.8),point(.111,2),point(.108,3)}};
+    const auto planes=b2b::measurePlanes(g,1,synthetic,5.);
+    check(planes.primaryPre.reached()&&!planes.primaryPost.reached()&&planes.yield()==1&&planes.descendantsPost==1&&planes.descendantsBornDownstream==1,
+          "Primary loss, descendant transmission, repeated crossing and downstream birth distinguished");
+    check(std::isfinite(planes.anyPost_ns),"Any-lineage crossing exists without primary crossing");
+    check(std::string(b2b::ionisationRegion(g,1,.2))=="drift"&&std::string(b2b::ionisationRegion(g,1,.111))=="mesh"&&std::string(b2b::ionisationRegion(g,1,.105))=="amplification",
+          "Ionisation classification uses physical mesh envelope");
     std::cout << "PASS transport observable unit checks\n";
     return 0;
   } catch (const std::exception& error) {

@@ -5,6 +5,9 @@ from array import array
 import csv
 import math
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from config.result_paths import resolve_existing
 
 import ROOT
 
@@ -89,7 +92,7 @@ def draw_panel(canvas, limits, key, edges, values, labels, x_label, logarithmic=
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("run", type=Path)
+    parser.add_argument("run", type=resolve_existing)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
 

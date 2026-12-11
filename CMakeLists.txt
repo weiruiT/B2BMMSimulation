@@ -19,7 +19,7 @@ execute_process(
 if(NOT B2B_CONFIG_RESULT EQUAL 0)
   message(FATAL_ERROR "Cannot generate B2BMM defaults from ${B2B_DEFAULTS_FILE}")
 endif()
-foreach(app check_field single_electron heed_track gas_transport)
+foreach(app check_field single_electron heed_track gas_transport primary_heed muon_response sample_field)
   add_executable(${app} src/${app}.cc)
   target_link_libraries(${app} PRIVATE Garfield::Garfield)
   target_include_directories(${app} PRIVATE "${B2B_GENERATED_DIR}")

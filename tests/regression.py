@@ -18,12 +18,15 @@ import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from config.result_paths import resolve_existing
+
 
 class RegressionError(RuntimeError):
     """An expected legacy result was missing or differed."""
 
 
-TEXT_FIELDS = {"side", "region", "start_mode"}
+TEXT_FIELDS = {"side", "region", "start_mode", "primary_loss_type"}
 SINGLE_FILES = tuple(
     f"validation_{side}.csv{suffix}"
     for side in ("A", "B") for suffix in ("", ".endpoints.csv")
@@ -200,6 +203,15 @@ def verify_root(run, mode, fields, atol, rtol):
         file.Close()
 
 
+def compare_run_parameters(before, after, atol, rtol):
+    # A new immutable output directory has a different run ID by design.
+    # Ignore only that top-level identifier, never the physical configuration.
+    old = {k: v for k, v in before.items() if k != "run_id"}
+    new = {k: v for k, v in after.items() if k != "run_id"}
+    compare_subset(old, new, "run parameters", atol, rtol,
+                   ignore=("basis_directory", "sources_sha256", "executables_sha256"))
+
+
 def compare_runs(before, after, mode, atol, rtol, skip_root):
     print(f"[{mode}] {before} -> {after}")
     for run in (before, after):
@@ -221,8 +233,7 @@ def compare_runs(before, after, mode, atol, rtol, skip_root):
     # hashes are deliberately not compared: those are expected to change.
     before_params = load_json(before / "run_parameters.json")
     after_params = load_json(after / "run_parameters.json")
-    compare_subset(before_params, after_params, "run parameters", atol, rtol,
-                   ignore=("basis_directory", "sources_sha256", "executables_sha256"))
+    compare_run_parameters(before_params, after_params, atol, rtol)
     old_env = load_json(before / "environment.json")
     new_env = load_json(after / "environment.json")
     for key in ("selected_environment", "selected_garfield"):
@@ -266,6 +277,14 @@ class SelfTest(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 compare_csv(old, Path(directory) / "absent.csv")
 
+    def test_distinct_run_ids_preserve_physical_regression(self):
+        old = {"run_id": "before", "seed": 9, "field_settings": {"HV_V": 760}}
+        new = {"run_id": "after", "seed": 9, "field_settings": {"HV_V": 760}}
+        compare_run_parameters(old, new, 0., 0.)
+        new["field_settings"]["HV_V"] = 761
+        with self.assertRaises(RegressionError):
+            compare_run_parameters(old, new, 0., 0.)
+
     def test_json_missing_or_mismatch(self):
         compare_subset({"a": [1, None]}, {"a": [1, None], "extra": 2}, "test")
         with self.assertRaises(RegressionError):
@@ -300,7 +319,7 @@ def main():
     try:
         for mode, before, after in pairs:
             if before:
-                compare_runs(before, after, mode, args.atol, args.rtol, args.skip_root)
+                compare_runs(resolve_existing(before), resolve_existing(after), mode, args.atol, args.rtol, args.skip_root)
     except (RegressionError, OSError, ValueError, KeyError, ImportError) as exc:
         print(f"FAIL regression: {exc}", file=sys.stderr)
         return 1

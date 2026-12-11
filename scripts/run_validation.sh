@@ -49,8 +49,12 @@ then
   exit 2
 fi
 
-run_dir="$project_dir/results/$run_id"
-mkdir -p "$project_dir/results"
+if [[ -n ${B2B_SCAN_ID:-} ]]; then
+  run_dir="$(python3 config/result_paths.py new-run 03_single_electron "$run_id" --scan-id "$B2B_SCAN_ID")"
+else
+  run_dir="$(python3 config/result_paths.py new-run 03_single_electron "$run_id")"
+fi
+mkdir -p -- "$(dirname -- "$run_dir")"
 mkdir -- "$run_dir"
 status_file="$run_dir/run_status.json"
 set_stage() {
@@ -91,7 +95,9 @@ run = Path(target)
 defaults = read_defaults()
 sources = ["CMakeLists.txt", *(str(p) for p in sorted(Path("src").glob("*.hh"))), "src/check_field.cc", "src/single_electron.cc",
            "field/compose_field.py", "scripts/probe_environment.py", "scripts/run_common.sh",
-           "scripts/run_validation.sh", "analysis/summarize.py", "config/defaults.py", "config/defaults.env"]
+           "scripts/run_validation.sh", "analysis/summarize.py", "config/defaults.py", "config/result_paths.py", "config/defaults.env"]
+if os.environ.get("B2B_PHASE2_DIAGNOSTICS") == "1":
+    sources += ["analysis/phase2_single.py", "analysis/phase2_common.py"]
 metadata = {
     "run_id": run.name,
     "events_per_side": int(events),
@@ -105,6 +111,7 @@ metadata = {
     "drift_fraction": float(drift_fraction) if start_mode == "depth" else None,
     "drift_fraction_definition": "local distance from mesh outer surface / drift gap",
     "mesh_plane_offset_um": defaults["MESH_PLANE_OFFSET_UM"],
+    "phase2_diagnostics": os.environ.get("B2B_PHASE2_DIAGNOSTICS") == "1",
     "trajectory_observation": {
         "method": "native CPU Normal pre-step callback with exact seed-state partition and native endpoint",
         "crossing_time": "first forward sign-change bracket, linear interpolation; intra-step excursions unresolved",
@@ -176,6 +183,10 @@ set_stage analysis
 "$B2B_PYTHON" analysis/summarize.py "${csv_paths[@]}" \
   --events "$events" --geometry "$basis/geometry.txt" --output "$run_dir/summary.json" \
   --root "$run_dir/root/validation.root" --output-level "$output_level" --run-parameters "$run_dir/run_parameters.json"
+if [[ ${B2B_PHASE2_DIAGNOSTICS:-0} == 1 ]]; then
+  set_stage phase2_diagnostics
+  "$B2B_PYTHON" analysis/phase2_single.py "$run_dir"
+fi
 printf '{"status":"completed","scope":"single_electron_smoke_validation","active_sides":"%s","events_per_side":%s,"output_level":"%s"}\n' \
   "$active_sides" "$events" "$output_level" > "$status_file"
 printf 'Completed. Results: %s\n' "$run_dir"

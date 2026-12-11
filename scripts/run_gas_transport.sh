@@ -12,8 +12,8 @@ if [[ ! $run_id =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] ||
   exit 2
 fi
 
-run_dir="$project_dir/results/$run_id"
-mkdir -p "$project_dir/results"
+run_dir="$(python3 config/result_paths.py new-run 02_gas_transport "$run_id")"
+mkdir -p -- "$(dirname -- "$run_dir")"
 mkdir -- "$run_dir"
 status_file="$run_dir/run_status.json"
 set_stage() {
@@ -59,7 +59,7 @@ printf 'Electric field scan (V/cm): %s\n' "$scan_fields_text"
 # recorded even in failed runs. Do not change the installed Garfield++ setup.
 gas_env=()
 if [[ -n ${B2B_MAGBOLTZ_LOCAL_LIB:-} ]]; then
-  export B2B_MAGBOLTZ_LOCAL_LIB="$(realpath -e -- "$B2B_MAGBOLTZ_LOCAL_LIB")"
+  export B2B_MAGBOLTZ_LOCAL_LIB="$(python3 config/result_paths.py resolve "$B2B_MAGBOLTZ_LOCAL_LIB")"
   [[ $(basename -- "$B2B_MAGBOLTZ_LOCAL_LIB") == libMagboltz.so.11 ]] || exit 2
   # Garfield's installed ELF has a legacy RPATH, so LD_LIBRARY_PATH alone
   # may still resolve the original. Preload only for this process, using the

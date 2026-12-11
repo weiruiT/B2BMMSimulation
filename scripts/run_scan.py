@@ -24,6 +24,7 @@ import sys
 PROJECT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT))
 from config.defaults import parse_defaults, resolve_path
+from config.result_paths import SCANS, run_id_exists
 
 
 AXIS_UNITS = {"hv": "V", "ed": "V/cm", "depth": "1"}
@@ -261,9 +262,9 @@ def main():
     raw = source.read_bytes()
     args = read_arguments(parse_defaults(source, raw.decode("utf-8")))
     results = PROJECT / "results"
-    scan_dir = results / "scans" / args.scan_id
+    scan_dir = results / SCANS / args.scan_id
     run_ids = [f"scan_{args.scan_id}_{index:04d}" for index in range(len(args.values))]
-    collisions = [rid for rid in run_ids if (results / rid).exists()]
+    collisions = [rid for rid in run_ids if run_id_exists(rid)]
     if collisions:
         raise FileExistsError(f"Run IDs already exist: {collisions}")
     scan_dir.mkdir(parents=True, exist_ok=False)
@@ -292,10 +293,10 @@ def main():
                      "requested_settings": expected, "status": "running"}
             manifest["runs"].append(point)
             write_json(manifest_path, manifest)
-            process_env = dict(env, **{f"B2B_{key}": str(value) for key, value in expected.items()}, B2B_RUN_ID=run_id)
+            process_env = dict(env, **{f"B2B_{key}": str(value) for key, value in expected.items()}, B2B_RUN_ID=run_id, B2B_SCAN_ID=args.scan_id)
             print(f"Scan {args.scan_id}, point {index + 1}/{len(run_ids)}: {args.axis}={value} {AXIS_UNITS[args.axis]}", flush=True)
             result = subprocess.run(["bash", "scripts/run_validation.sh"], cwd=PROJECT, env=process_env)
-            run = results / run_id
+            run = scan_dir / "points" / run_id
             point["exit_code"] = result.returncode
             if result.returncode != 0:
                 if (run / "run_status.json").is_file():

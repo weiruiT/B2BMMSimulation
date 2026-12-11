@@ -1,5 +1,6 @@
 #include "Simulation.hh"
 #include "TransportObservables.hh"
+#include "ElectronTransport.hh"
 #include <Garfield/AvalancheMicroscopic.hh>
 #include <Garfield/FundamentalConstants.hh>
 #include <Garfield/Random.hh>
@@ -10,6 +11,7 @@
 #include <iostream>
 #include <limits>
 #include <random>
+#include <cstdlib>
 
 namespace {
 struct Injection {
@@ -38,33 +40,6 @@ Injection injectionPlan(const b2b::Geometry& g, int sign, const std::string& mod
   return {z_cm, preMeshZ_cm, postMeshZ_cm, true};
 }
 
-// Garfield++ ionisation callback is called for all electron lineages, not in
-// global chronological order. Take a minimum over times, not first callback.
-struct IonisationObservables {
-  int sign;
-  double anodeZ_cm, meshInnerZ_cm, postMeshZ_cm;
-  double firstAmp_ns = b2b::noTime_ns;
-  std::size_t upstreamPost = 0;
-};
-thread_local IonisationObservables* ionisationRecord = nullptr;
-thread_local std::vector<Garfield::Point>* stepRecord = nullptr;
-void recordStep(double x, double y, double z, double t, double e,
-                double kx, double ky, double kz, bool hole) {
-  if (hole) throw std::runtime_error("Hole callback is unsupported in this electron-only study");
-  if (!stepRecord) return;
-  Garfield::Point p;
-  p.x = x; p.y = y; p.z = z; p.t = t; p.energy = e;
-  p.kx = kx; p.ky = ky; p.kz = kz;
-  stepRecord->push_back(p);
-}
-void recordIonisation(double, double, double z_cm, double t_ns, int, int, Garfield::Medium*) {
-  if (!ionisationRecord) return;
-  auto& r = *ionisationRecord;
-  if (r.sign * (z_cm - r.postMeshZ_cm) > 0.) ++r.upstreamPost;
-  if (r.sign * (z_cm - r.anodeZ_cm) >= 0. &&
-      r.sign * (z_cm - r.meshInnerZ_cm) < 0. &&
-      (!std::isfinite(r.firstAmp_ns) || t_ns < r.firstAmp_ns)) r.firstAmp_ns = t_ns;
-}
 }
 
 int main(int argc, char** argv) {
@@ -112,9 +87,7 @@ int main(int argc, char** argv) {
     // Keep legacy microscopic stepping. The native fine drift-line storage
     // resets an internal counter that also controls direction normalisation.
     // Instead capture native pre-step states and match against ordered seeds.
-    avalanche.EnableDriftLines(false);
-    avalanche.SetUserHandleStep(recordStep);
-    avalanche.SetUserHandleIonisation(recordIonisation);
+    b2b::ElectronTransport transport(avalanche);
     // No avalanche-size or time cut: preserve gain and collection statistics.
     const int sign = side == "A" ? 1 : -1;
     const auto injection = injectionPlan(g, sign, mode, driftFraction);
@@ -122,6 +95,16 @@ int main(int argc, char** argv) {
     constexpr double creationTime_ns = 0.;
     b2b::parentDirectory(output);
     std::ofstream out(output), endpoints, debugPath;
+    const char* phase2Flag=std::getenv("B2B_PHASE2_DIAGNOSTICS");
+    const bool phase2=phase2Flag && std::string(phase2Flag)=="1";
+    std::ofstream meshOutput, ionisationOutput;
+    if (phase2) {
+      meshOutput.open(output.string()+".mesh_planes.csv");
+      ionisationOutput.open(output.string()+".ionisations.csv");
+      if (!meshOutput||!ionisationOutput) throw std::runtime_error("Cannot open Phase 2 diagnostic output");
+      meshOutput << std::setprecision(17) << "event,side,offset_um,pre_z_cm,post_z_cm,pre_eligible,post_eligible,primary_pre,primary_post,descendants_post,descendants_born_downstream,any_post,post_yield,primary_pre_ns,primary_post_ns,any_pre_ns,any_post_ns,pre_bracket_ns,post_bracket_ns\n";
+      ionisationOutput << std::setprecision(17) << "event,side,ionisation,region,x_cm,y_cm,z_cm,t_ns,field_magnitude_Vcm,field_status\n";
+    }
     const bool saveEndpoints = outputLevel != "summary";
     const bool saveDebug = outputLevel == "debug";
     if (saveEndpoints) endpoints.open(output.string() + ".endpoints.csv");
@@ -150,30 +133,16 @@ int main(int argc, char** argv) {
         throw std::runtime_error("Initial electron is outside active gas");
       // A zero direction vector requests Garfield++ random initial direction.
       // A single continuous microscopic call preserves the electron at the mesh.
-      IonisationObservables ionisations{sign, g.anodeZ_cm(sign), g.meshInnerZ_cm(sign), injection.postMeshZ_cm};
-      std::vector<Garfield::Point> stepTrace;
-      ionisationRecord = &ionisations;
-      stepRecord = &stepTrace;
-      if (!avalanche.AvalancheElectron(x_cm, y_cm, z0_cm, creationTime_ns,
-                                      b2b::defaults::initialElectronEnergy_eV, 0., 0., 0.)) {
-        throw std::runtime_error("Avalanche failed at event " + std::to_string(event));
-      }
-      ionisationRecord = nullptr;
-      stepRecord = nullptr;
-      int ne = 0, ni = 0;
-      avalanche.GetAvalancheSize(ne, ni);
+      const auto observation=transport.simulate(x_cm,y_cm,z0_cm,creationTime_ns);
+      const int ne=observation.ne, ni=observation.ni;
       const auto nend = avalanche.GetNumberOfElectronEndpoints();
-      if (nend == 0) throw std::runtime_error("Avalanche produced no endpoint records");
       const auto& electrons = avalanche.GetElectrons();
-      if (electrons.size() != nend || electrons.front().path.empty())
-        throw std::runtime_error("Cannot identify primary trajectory");
-      const auto stepPaths = b2b::reconstructStepPaths(electrons, stepTrace);
       // Checked against installed AvalancheMicroscopic CPU Normal implementation:
       // the input seed is transported and appended before any secondary stack.
       // Verify its start coordinates/time/energy rather than blindly trusting order.
       const auto& primary = electrons.front();
       const auto& initial = primary.path.front();
-      const auto& primarySteps = stepPaths.front();
+      const auto& primarySteps = observation.paths.front();
       if (std::abs(initial.x - x_cm) > 1.e-10 || std::abs(initial.y - y_cm) > 1.e-10 ||
           std::abs(initial.z - z0_cm) > 1.e-10 || std::abs(initial.t - creationTime_ns) > 1.e-10 ||
           std::abs(initial.energy - b2b::defaults::initialElectronEnergy_eV) > 1.e-10 || primary.weight != 1)
@@ -191,9 +160,39 @@ int main(int argc, char** argv) {
         if (child.path.empty() || child.weight != 1)
           throw std::runtime_error("Unresolved descendant trajectory or multiplicity");
         if (sign * (child.path.front().z - injection.postMeshZ_cm) > 0.) {
-          if (b2b::firstForwardCrossing(stepPaths[i], sign, injection.postMeshZ_cm).reached())
+          if (b2b::firstForwardCrossing(observation.paths[i], sign, injection.postMeshZ_cm).reached())
             ++descendantsCrossedPost;
         } else ++descendantsBornDownstreamPost;
+      }
+      // Keep legacy definitions for the configured plane. Regional ionisation
+      // diagnostics use the physical mesh envelope, independent of its offset.
+      std::size_t upstreamPost=0;
+      double firstAmp_ns=b2b::noTime_ns;
+      for (const auto& ion:observation.ionisations) {
+        if (sign*(ion.z_cm-injection.postMeshZ_cm)>0.) ++upstreamPost;
+        if (sign*(ion.z_cm-g.anodeZ_cm(sign))>=0. && sign*(ion.z_cm-g.meshInnerZ_cm(sign))<0.)
+          b2b::retainEarliest(firstAmp_ns,ion.t_ns);
+      }
+      if (phase2) {
+        for (double offset:{2.,5.,10.,20.}) {
+          const auto p=b2b::measurePlanes(g,sign,observation,offset);
+          meshOutput << event << ',' << side << ',' << offset << ',' << p.preZ_cm << ',' << p.postZ_cm
+                     << ',' << p.preEligible << ',' << p.postEligible << ',' << p.primaryPre.reached()
+                     << ',' << p.primaryPost.reached() << ',' << p.descendantsPost << ',' << p.descendantsBornDownstream
+                     << ',' << (p.yield()>0) << ',' << p.yield() << ',' << p.primaryPre.time_ns << ',' << p.primaryPost.time_ns
+                     << ',' << p.anyPre_ns << ',' << p.anyPost_ns << ',' << p.primaryPre.bracket_ns << ',' << p.primaryPost.bracket_ns << '\n';
+        }
+        // Query the field only after the native avalanche has completed. No
+        // field or RNG calls are inserted into microscopic callbacks.
+        for (std::size_t i=0;i<observation.ionisations.size();++i) {
+          const auto& ion=observation.ionisations[i];
+          double ex=0.,ey=0.,ez=0.;int status=0;Garfield::Medium* m=nullptr;
+          field.ElectricField(ion.x_cm,ion.y_cm,ion.z_cm,ex,ey,ez,m,status);
+          double magnitude=status==0&&m==&gas?std::sqrt(ex*ex+ey*ey+ez*ez):b2b::noTime_ns;
+          ionisationOutput << event << ',' << side << ',' << i << ',' << b2b::ionisationRegion(g,sign,ion.z_cm)
+                           << ',' << ion.x_cm << ',' << ion.y_cm << ',' << ion.z_cm << ',' << ion.t_ns
+                           << ',' << magnitude << ',' << status << '\n';
+        }
       }
       if (saveDebug) {
         for (std::size_t i = 0; i < primarySteps.size(); ++i) {
@@ -228,11 +227,11 @@ int main(int argc, char** argv) {
           << ',' << pre.reached() << ',' << post.reached() << ',' << primary.status << ','
           << b2b::primaryLossType(g, sign, primary.status, primary.path.back())
           << ',' << pre.time_ns << ',' << post.time_ns << ',' << pre.bracket_ns << ',' << post.bracket_ns
-          << ',' << ionisations.firstAmp_ns << ',' << ionisations.upstreamPost
+          << ',' << firstAmp_ns << ',' << upstreamPost
           << ',' << descendantsCrossedPost << ',' << descendantsBornDownstreamPost
           << ',' << (pre.time_ns - creationTime_ns) << ',' << (post.time_ns - pre.time_ns)
           << ',' << (collected ? first - post.time_ns : b2b::noTime_ns)
-          << ',' << (ionisations.firstAmp_ns - post.time_ns)
+          << ',' << (firstAmp_ns - post.time_ns)
           << ',' << moments.spread_ns() << ',' << (collected ? last - first : b2b::noTime_ns)
           << ',' << collected << ',' << collected * Garfield::ElementaryCharge;
       out << '\n';
@@ -242,7 +241,7 @@ int main(int argc, char** argv) {
       std::cout << side << ' ' << event + 1 << '/' << count << " ne=" << ne
                 << " collected=" << collected << std::endl;
     }
-    if (!out || (saveEndpoints && !endpoints) || (saveDebug && !debugPath))
+    if (!out || (saveEndpoints && !endpoints) || (saveDebug && !debugPath) || (phase2 && (!meshOutput||!ionisationOutput)))
       throw std::runtime_error("Writing outputs failed");
     return 0;
   } catch (const std::exception& exc) {

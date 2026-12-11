@@ -1,6 +1,6 @@
 # 数据结构、元数据与 ROOT 约定
 
-每批在 `results/<run_id>/` 下创建独立目录，不覆盖旧批次。根目录名给出运行 ID；`run_parameters.json`、`environment.json` 和场图报告记录实际操作而不是只记录用户期望。相同 event ID 仅在同一批次和同一物理事件命名空间内有意义。单电子 A/B 是独立样本；HEED 才是真正的共同入射轨迹配对。
+每批在 `results/<category>/<run_id>/` 下创建独立目录，不覆盖旧批次。根目录名给出运行 ID；`run_parameters.json`、`environment.json` 和场图报告记录实际操作而不是只记录用户期望。相同 event ID 仅在同一批次和同一物理事件命名空间内有意义。单电子 A/B 是独立样本；HEED 才是真正的共同入射轨迹配对。
 
 ## 1. 场图/元数据（既有兼容格式）
 
@@ -47,4 +47,34 @@ ROOT 是主要可再分析的物理输出，保留既有 `validation_A/B` 树（
 
 气体系数：`root/gas_transport.root:GasTransport` 一行/场强，`Metadata` JSON TNamed。指定场强 V/cm，速度 cm/ns，D_L/D_T √cm，α、η、α−η cm⁻¹，原生相对 MC 百分误差及请求碰撞单位。实际安装或本地格式修正的动态库路径及 SHA-256 纳入运行元数据。从实际场图派生计划时同时保存 `FieldValidation`。
 
-参数扫描：`results/scans/<scan_id>/root/scan_summary.root:ScanSummary` 一行/工作点/模拟面，保留实际 A/B mesh/cathode 电压、seed、注入模式/深度、效率各计数/区间、均值增益及涨落和条件时间。`scan_manifest.json` 保留每点原始 run ID 和成功/失败。未定义数值为 CSV 空/ROOT NaN，未定义整数为 −1。
+参数扫描：`results/06_parameter_scans/<scan_id>/root/scan_summary.root:ScanSummary` 一行/工作点/模拟面，保留实际 A/B mesh/cathode 电压、seed、注入模式/深度、效率各计数/区间、均值增益及涨落和条件时间。`scan_manifest.json` 保留每点原始 run ID 和成功/失败。未定义数值为 CSV 空/ROOT NaN，未定义整数为 −1。
+
+## Phase 2 数据集合
+
+- `primary.root`：PrimaryEvents 每 event/side 一行（包括零簇/零电子）；PrimaryClusters 主键 (event,side,cluster)；PrimaryElectrons 主键 (event,side,cluster,electron)，存簇与最终电子各自位置、时钟、最近 Mesh 距离及板层内标识；Intercluster 保存沿径迹的相邻距离；PrimaryPaired 为 AB 联合簇/电子数，能量保留于各面 PrimaryEvents；Metadata、PrimarySettings、PrimarySummary 表示来源、气体、种子、假设。独立原始 CSV 保留。
+- 可选单电子 Phase 2 诊断 `phase2_single.root`：MeshPlanesA/B 每事件/面/offset(µm) 一行，分别记录 pre/post 原始电子 eligibility/flag、第一次穿越、谱系穿越、下游出生等；IonisationsA/B 每次电离的位置/时间/区域及局部场强；IonisationSummaryA/B 每事件区域数和首次/发展时间统计。未把后代当初级电子，同一条轨迹只计一次。原 Phase 1 树和输出不变。
+- `muon_response.root`：ElectronTransport 保存所有冻结源电子，含关闭侧/板层外/零收集，唯一键 (event,side,cluster,electron)，记录其种子、输运/损失、谱系、库 ne/ni、收集数、区域电离计数及时间。CollectedArrivals 保存每个收集端点的绝对 ns 和源电子键。MuonEvents 每 event/side 一行，包含源计数、阳极收集数、事件级时间、有效增益、收集电荷；MuonPaired 为一条 μ 子的 A/B 和联合量。Metadata/TimingSummary/AvalancheSummary 保留工作点和统计。Primary 数据由关联的冻结 HEED batch（metadata 的路径和哈希）给出。
+- `muon_comparison.root` 的 MuonComparison 一行/事件/范围（实际 A-only / B-only、AB 的 A / B / joint），TimingSummary 保留各原生和共同有效集、配对差与事件 ID。
+- JSON 统计包括 n、mean、总体 RMS(中心标准差)、sample_std、SEM、median、q16、q84、RMS delta-method 误差（样本不足 null）。无收集的时间 NaN；零初级事件的 gain 为 NaN 而不是删事件；所有 event 的响应效率按是否收集计，分母源事件总数。明确阳极收集与库计数 ne、谱系穿越产额的区别。
+
+所有新 ROOT 读回检查条目数、抽样字段（首尾和每万条）、JSON 对象；旧数值回归仍逐字段精确检查。完整分母、分子、样本标识可从原始表重算。见 [Phase 2 报告](PHASE2_REPORT.md)。
+
+## PSI π− 续验收数据（2026-12-05）
+
+- `primary_settings.json` 新增 `particle`、`charge_e`（带符号，单位 e）、`mass_eV_c2`（eV/c²）；旧无此字段的运行按原 `muon` 默认选择解释，不改写旧文件。350 MeV/c π− 为 `particle=pi-`、`charge_e=-1`，`momentum_eV_c=350000000`；`paired_common_particle` 表示共同入射事件，`paired_common_muon` 只对 μ 子为真。
+- `ElectronTransport` 新增 `primary_end_{x,y,z}_cm,primary_end_t_ns`（原生初级路径的终点，未输运则 NaN），`seed_elapsed_s`（每次初级输运及端点写入的实际墙钟耗时，未输运为零）；`MuonEvents` / `MuonPaired` 增加 `nearest_cluster_distance_cm` 与 `seed_elapsed_s`（同范围合计）。树名 `MuonEvents` 保留以兼容已有代码，不限定入射粒子必须是 μ 子，实际 species 由 metadata 决定。
+- `B2B_PARTICLE_ENDPOINTS=1` 时启用 `csv/electron_endpoints.csv`、`ElectronEndpoints` TTree。主键 `(run_id,event,side,cluster,electron,endpoint)`；每行是实际库轨迹终点，存原生起/止位置 cm、时间 ns、能量 eV、`status`、`collected` 0/1。不能将 endpoint 返回索引作为谱系 ID。计数与原生 n_endpoints、阳极收集几何与 status、收集时间统计均核对。
+- `ParticlePairTiming` / `csv/particle_pair_timing.csv`：AB 共同源事例的两面都有效条件下最早阳极及收集电荷重心的 min 和算术平均；两侧均未收集或单侧未收集时这个**双有效**统计缺失，不能与至少一侧有效的 joint first 混淆。JSON 保留协方差和共同事例 ID。
+- `ReferenceEvents`：完整同工作点参考注入的逐事件联合表，含原 run ID/side/seed；`ScanPhysics`：同扫描定义的每物理工作点统计，`Eamp_over_Ed` 是名义 HV/放大间距/Ed，`gain_mean` 是所有注入的平均收集数；amp_entry 时透网不适用。原 CSV/ROOT 及条件详见 [续验收报告](PHASE02_PSI_VALIDATION_20261205.md)。
+- `ParticleCaseEvents` 一行/已算完 event/物理或分析范围（actual_A、actual_B、AB_A、AB_B、AB_joint）；`ParticleCommonPairs` 一行/三种供电都算完事例。保留缺失时刻、零收集，配对比较只用共同有效集合。n<4 的派生粒子比较报告不输出退化的 RMS delta-method 不确定度，不能把小样本的散布当成实验分辨率。
+- `FieldGrid` 保存坐标cm、potential_V、Ex/Ey/Ez/E_Vcm、原生状态及 is_gas 旗标；`PeriodicChecks` 是配对场点的原生电势/场向量差，`delta_E*` 单位 V/cm（z 镜像的比较已反转 Ez）。不是 FEM 不同网格的差。
+- `figures.root` 保存实际数据生成的 ROOT TCanvas、TH1/TH2、TGraph 等绘图对象，PNG/SVG 与 `plot_index.json` 同目录，图中有效样本、单位、截断/条件写明。所有图都不是独立模拟结果，源数据必须同时保留。
+
+## 2026-12-08 生产计划、共同样本及统计
+
+- campaign.json：每个 `task` 是一个固定 event range × 物理供电 case（A/B/AB），不是一个粒子事例。`accepted_run` 指向实际验收成功的 attempt。新 attempt 保存 `run_id,status,pid,timeout_s,observed_timeout_s,timeout_confirmed,started_at_utc,finished_at_utc,exit_code,wall_s,stage,failure_reason`。历史缺失字段未知，不补填虚构时间。原默认 timeout 保留；只改变新尝试。
+- `campaign_status.json`、`attempts.csv`、`incomplete_events.csv`：实际接受数/验证数、共同 IDs 和连续区间、各缺失任务最后状态及冻结源计数、累计/估计 process wall 时间、逻辑和已分配字节。不是实验效率。
+- `ParticleCaseEvents` 保留选定源 ID 范围所有完整 native case-event（当前 1003 行）；`cases` 统计仅共同 IDs（当前每范围 200），`native_cases` 单列原生范围计数；`common_valid_by_observable` 保存跨范围共同有效 IDs，`ParticleCommonPairs` 保留 200 个共同事例和双有效 min/avg 时间。零收集进入效率，未计算完的工况不计零。
+- `SourceSelection` / source_selection.csv：每个预定源 event 的 A/B/AB 初级电子计数及 common / A / B / AB 完成标记（完整冻结源，无响应值）。`selection_bias` 比较目标、共同完成及缺失源的计数分位数；不对缺失响应插补。
+- `Stability` / stability.csv：按源 ID 升序累积 **已完成共同** 样本数（可以跳过缺失 ID），最后 ID、范围、观测量、有效 n、均值、SEM、sample STD、非参数 bootstrap95 标准差区间、分位数。时间单位 ns，电荷 fC，电子数 dimensionless count。严格连续样本使用 `--first-contiguous N`，否则允许报告缺失。
+- 详细统计包含 min/max、Q05/Q16/Q50/Q84/Q95/Q99、中央68%半宽、均值SEM、sample STD(n−1)、总体中心RMS(n)，事件级 percentile bootstrap 的分析 seed 和重复次数；A/B 关联以配对事件为单位 resample，不以雪崩电子作为独立样本。n<4 不报告退化 bootstrap/RMS误差。`before_after` 仅在同冻结源且旧共同IDs包含于新集合时提供，不自动假定缺失事例响应。

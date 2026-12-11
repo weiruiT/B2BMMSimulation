@@ -19,7 +19,7 @@
 | Layer 5 Weighting/signal | Phase 2+ 规划 |
 | Layer 6 Electronics/timing | Phase 2+ 规划 |
 
-`config/defaults.env` 与 `defaults.py` 管理统一运行默认值和配置快照。CMake 从快照生成 C++ `Defaults.hh`。几何由原场图 `geometry.txt` 提供并经过节点/材料审计。所有运行写入独立 `results/<run_id>/`，保留参数、软件环境、随机种子、源/场图/可执行文件哈希、结果及日志。物理模型见 [physics_design.md](physics_design.md)，单位见 [coordinates_and_units.md](coordinates_and_units.md)。
+`config/defaults.env` 与 `defaults.py` 管理统一运行默认值和配置快照。CMake 从快照生成 C++ `Defaults.hh`。几何由原场图 `geometry.txt` 提供并经过节点/材料审计。所有运行写入独立 `results/<category>/<run_id>/`，保留参数、软件环境、随机种子、源/场图/可执行文件哈希、结果及日志。物理模型见 [physics_design.md](physics_design.md)，单位见 [coordinates_and_units.md](coordinates_and_units.md)。
 
 ## 3. 文件清单
 
@@ -67,9 +67,9 @@
 
 现有 Conda `hep_env`、Python 3.12.13、ROOT/PyROOT 6.38.04、CMake 3.28.3、C++ GNU 14.3.0、Garfield++ `/home/thoriatong/garfieldpp/install`。完整命令示例、实际 run ID、场图和气体数值、基准日志链接整理于 [VALIDATION.md](VALIDATION.md)。全项目成功编译，CTest 1 个通过，最终 Python unittest 17 个通过，回归工具自测 2 个通过。`check_field.cc` 的聚合结构初始化存在 2 条缺少显式初始化成员的编译警告，成员按默认初始化，真实场图验收均完成。
 
-核心连续输运回归 `results/phase1_regression_1796350168/regression.log` 使用 atol=rtol=0，A/B 各 8 事件，端点分别 4581/11453。最终 HEED 回归 `results/phase1_final_heed_1796353070/regression.log` 同样精确。重新分析历史 Phase 0 和 Phase 1 数据并核对 ROOT 在 `results/phase1_reanalysis_1796353807/`，修复了旧配置未包含 Phase 1 新键时的历史读取问题。
+核心连续输运回归 `results/07_verification/phase1/phase1_regression_1796350168/regression.log` 使用 atol=rtol=0，A/B 各 8 事件，端点分别 4581/11453。最终 HEED 回归 `results/07_verification/phase1/phase1_final_heed_1796353070/regression.log` 同样精确。重新分析历史 Phase 0 和 Phase 1 数据并核对 ROOT 在 `results/07_verification/phase1/phase1_reanalysis_1796353807/`，修复了旧配置未包含 Phase 1 新键时的历史读取问题。
 
-默认不对称工作点输运实际结果：A/B pre 到达均为 8/8，post 到达 7/8 与 6/8，Wilson95 区间分别约 [0.529,0.978]、[0.409,0.929]；平均有效增益为 547.50±168.21、1387.75±548.34（SEM）。原装 Magboltz 名义场速度预测 pre 首达时间 14.6328/38.1108 ns，实际 14.5804/37.5506 ns，差 −0.36%/−1.47%。对称深度两个小样本的六项置换检验 p 均 ≥0.05。本样本仅支持已记录的筛查结论，样本量限制对称性检验能力。完整输入和统计报告 `results/phase1_physics_validation_20261204.json`。
+默认不对称工作点输运实际结果：A/B pre 到达均为 8/8，post 到达 7/8 与 6/8，Wilson95 区间分别约 [0.529,0.978]、[0.409,0.929]；平均有效增益为 547.50±168.21、1387.75±548.34（SEM）。原装 Magboltz 名义场速度预测 pre 首达时间 14.6328/38.1108 ns，实际 14.5804/37.5506 ns，差 −0.36%/−1.47%。对称深度两个小样本的六项置换检验 p 均 ≥0.05。本样本仅支持已记录的筛查结论，样本量限制对称性检验能力。完整输入和统计报告 `results/07_verification/phase1/phase1_physics_validation_20261204.json`。
 
 ## 7. ROOT 数据布局与运行示例
 
