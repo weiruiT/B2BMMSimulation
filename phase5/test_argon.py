@@ -3,13 +3,17 @@ import unittest
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from common import Path, np, rows, write_csv, sha
+from common import Path, np, rows, write_csv, write_json, sha
 from offline import joint, validate_mobility, ELECTRON, TOTAL
 
 
 class TestArgon(unittest.TestCase):
     def test_reduced_field_and_units(self):
-        with TemporaryDirectory() as tmp:
+        with TemporaryDirectory() as tmp, patch("offline.GAS", Path(tmp)):
+            # The analytical fixture defines its gas state independently of
+            # archived production results, which may not be present yet.
+            write_json(Path(tmp)/"run_parameters.json", {
+                "gas": {"temperature_K": 293.15, "pressure_Torr": 760.}})
             table = Path(tmp)/"fixture.txt"
             table.write_text("0 2\n50 1\n")
             cfg = dict(table=str(table),table_sha256=sha(table))
