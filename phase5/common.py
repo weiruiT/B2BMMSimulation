@@ -11,6 +11,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "analysis"))
 from phase2_common import rows, sha, read_json, write_json, save_root, wilson
+from config.result_paths import resolve_existing
 
 R = ROOT / "results"
 S = R / "03_single_electron"
@@ -59,7 +60,8 @@ def verify():
     require(w["status"]=="node_validation_passed" and w["geometry_profile"]=="reference"
             and read_json(WEIGHTS/"weighting_runtime.json")["status"]=="passed"
             and fv["status"]=="fieldmap_checks_passed" and fv["output_sha256"]==SOLUTION
-            and Path(w["basis_path"]).resolve()==BASIS, "Invalid FEM receipts")
+            and resolve_existing(w["basis_path"], reference_basis=BASIS)==BASIS
+            and resolve_existing(fv["basis_directory"], reference_basis=BASIS)==BASIS, "Invalid FEM receipts")
     files = {BASIS/k:v for k,v in fv["input_sha256"].items()}
     require(all(files[BASIS/k]==v for k,v in w["input_sha256"].items()), "Different FEM")
     files.update({WEIGHTS/r["filename"]:r["sha256"] for r in w["weighting_nodes"].values()})

@@ -11,6 +11,7 @@ import re
 
 from compose_field import Geometry, read_nodes, read_elements, read_materials
 from compose_field import read_potential, electrode_error, residual, sha256, write_potential
+from config.result_paths import resolve_existing
 
 
 INPUTS = ("geometry.txt", "NLIST.lis", "ELIST.lis", "MPLIST.lis", "PHI_AMP_A.lis", "PHI_AMP_B.lis")
@@ -63,7 +64,8 @@ def construct(basis, case, macro, output):
     if (validation["status"] != "fieldmap_checks_passed"
             or any(validation["input_sha256"][key] != h for key, h in input_hashes.items())
             or sha256(case / "PRNSOL.lis") != validation["output_sha256"]
-            or Path(actual["basis_directory"]).resolve() != basis.resolve()):
+            or resolve_existing(actual["basis_directory"], reference_basis=basis) != basis.resolve()
+            or resolve_existing(validation["basis_directory"], reference_basis=basis) != basis.resolve()):
         raise ValueError("Working potential and reference FEM audit do not match")
     g = Geometry.read(basis / "geometry.txt")
     materials = read_materials(basis / "MPLIST.lis")

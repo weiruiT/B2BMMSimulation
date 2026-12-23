@@ -11,6 +11,8 @@ from pathlib import Path
 import re
 
 PROJECT = Path(__file__).resolve().parents[1]
+LEGACY_PROJECT = Path("/home/thoriatong/workplace/B2BMM_Simulation")
+LEGACY_REFERENCE_BASIS = Path("/mnt/f/ANSYScleanWork/B2B_MM/fieldmaps/B2B_3mm")
 FIELD = "01_field_validation"
 GAS = "02_gas_transport"
 SINGLE = "03_single_electron"
@@ -27,16 +29,37 @@ def _moves(project: Path):
     return json.loads(catalog.read_text(encoding="utf-8"))["moves"] if catalog.is_file() else []
 
 
-def resolve_existing(path, project=PROJECT) -> Path:
-    """Resolve an existing path, or an old results/... prefix from the catalog.
+def resolve_existing(path, project=PROJECT, *, reference_basis=None) -> Path:
+    """Resolve an existing path, a known WSL migration path, or a catalog move.
 
-    Never guess by matching a basename or substitute another physical run.
-    Paths outside the project's old results tree are not remapped.
+    Only the recorded B2BMM project and Reference FEM roots can be relocated.
+    Callers must still validate the recorded content hashes after resolution.
     """
     project = Path(project).resolve()
     p = Path(path).expanduser()
+    if p.is_absolute() and p.is_relative_to(LEGACY_REFERENCE_BASIS):
+        if reference_basis is not None or not p.exists():
+            rel = p.relative_to(LEGACY_REFERENCE_BASIS)
+            if ".." in rel.parts:
+                raise ValueError(f"Unsafe historical FEM path: {path}")
+            basis = Path(reference_basis) if reference_basis is not None else project / "field/maps/B2B_3mm"
+            basis = basis.resolve(strict=True)
+            target = (basis / rel).resolve(strict=True)
+            if not target.is_relative_to(basis):
+                raise ValueError(f"Historical FEM path leaves basis: {path}")
+            return target
     if p.exists():
         return p.resolve(strict=True)
+    if p.is_absolute() and p.is_relative_to(LEGACY_PROJECT):
+        rel = p.relative_to(LEGACY_PROJECT)
+        if ".." in rel.parts:
+            raise ValueError(f"Unsafe historical project path: {path}")
+        p = project / rel
+        if p.exists():
+            target = p.resolve(strict=True)
+            if not target.is_relative_to(project):
+                raise ValueError(f"Historical path leaves project: {path}")
+            return target
     if not p.is_absolute() and p.parts and p.parts[0] == "results":
         p = project / p
         if p.exists():

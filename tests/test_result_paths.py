@@ -5,7 +5,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from config.result_paths import SINGLE, GAS, SCANS, resolve_existing, new_run_path, run_id_exists
+from config.result_paths import (SINGLE, GAS, SCANS, LEGACY_PROJECT, LEGACY_REFERENCE_BASIS,
+                                 resolve_existing, new_run_path, run_id_exists)
 
 
 class TestResultPaths(unittest.TestCase):
@@ -30,6 +31,27 @@ class TestResultPaths(unittest.TestCase):
                 new_run_path(SINGLE,"old_gas",project=root)
             with self.assertRaises(FileNotFoundError):
                 resolve_existing(root/"results/missing",root)
+
+    def test_known_wsl_migration_paths(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            basis = root / "field/maps/B2B_3mm"
+            basis.mkdir(parents=True)
+            marker = basis / "unit_test_migrated_geometry.txt"
+            marker.write_text("geometry")
+            target = root / "results/04_primary_ionisation/unit_test_migrated_input"
+            target.mkdir(parents=True)
+            primary = target / "primary_settings.json"
+            primary.write_text("{}")
+            self.assertEqual(resolve_existing(LEGACY_REFERENCE_BASIS / marker.name, root), marker)
+            self.assertEqual(resolve_existing(LEGACY_REFERENCE_BASIS, root,
+                                             reference_basis=basis), basis)
+            self.assertEqual(resolve_existing(LEGACY_PROJECT / primary.relative_to(root), root), primary)
+            with self.assertRaises(FileNotFoundError):
+                resolve_existing(Path("/some_unrelated_reference") / marker.name, root)
+            with self.assertRaises(ValueError):
+                resolve_existing(LEGACY_REFERENCE_BASIS / "../unsafe", root,
+                                 reference_basis=basis)
 
     def test_new_run_and_scan_layout(self):
         with tempfile.TemporaryDirectory() as td:

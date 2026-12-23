@@ -11,16 +11,18 @@ case "$mode" in
 esac
 run_id="${B2B_RUN_ID:?Use a new B2B_RUN_ID for the signal result}"
 weighting="${B2B_WEIGHTING_RUN:?Set B2B_WEIGHTING_RUN to the reference weighting validation directory}"
+weighting="$(python3 config/result_paths.py resolve "$weighting")"
 basis="$(python3 - "$weighting" <<'PY'
 import hashlib,json,os,sys
 from pathlib import Path
 from scripts.campaign_validation import sha
+from config.result_paths import resolve_existing
 w=Path(sys.argv[1]).resolve(strict=True)
 d=json.loads((w/"weighting_validation.json").read_text())
 r=json.loads((w/"weighting_runtime.json").read_text())
 if d["status"]!="node_validation_passed" or r["status"]!="passed" or d["geometry_profile"]!="reference":
     raise SystemExit("Weighting validation has not passed")
-b=Path(d["basis_path"]).resolve(strict=True)
+b=resolve_existing(d["basis_path"], reference_basis=os.environ.get("B2B_BASIS"))
 if os.environ.get("B2B_BASIS") and Path(os.environ["B2B_BASIS"]).resolve()!=b:
     raise SystemExit("Selected work-field basis differs from the weighting FEM")
 if any(sha(b/name)!=digest for name,digest in d["input_sha256"].items()):

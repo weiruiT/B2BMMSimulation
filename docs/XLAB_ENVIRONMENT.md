@@ -34,3 +34,12 @@ The build checks and software tests establish execution compatibility. They
 do not establish physical equivalence between ROOT/Garfield++ environments.
 Compare fixed-input Reference validation results after field and response
 data have been transferred.
+
+## Historical Reference receipts
+
+The known WSL Reference FEM and B2BMM project path prefixes resolve to their
+current project locations when the historical paths are unavailable. An
+explicit `B2B_BASIS` can select the Reference data in an isolated checkout.
+The original JSON receipts and payloads remain byte-identical. Field and
+weighting consumers continue checking the recorded SHA-256 values and
+working-point identity before use. Unrelated or missing sources fail explicitly.

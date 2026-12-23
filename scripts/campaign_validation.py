@@ -85,7 +85,7 @@ def reference_provenance(run):
             "physics_sources_sha256": {k:m["source_sha256"][k] for k in PHYSICS_SOURCES}}
 
 def check_current_reference(ref):
-    basis = Path(ref["basis_directory"])
+    basis = resolve_existing(ref["basis_directory"])
     if any(sha(basis/k)!=v for k,v in ref["input_sha256"].items()):
         raise ValueError("Original ANSYS inputs changed since accepted reference")
     if any(sha(PROJECT/k)!=v for k,v in ref["physics_sources_sha256"].items()):
