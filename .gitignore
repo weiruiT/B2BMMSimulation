@@ -27,3 +27,7 @@ __pycache__/
 
 # Credentials
 .env
+
+# External ANSYS field maps (machine-specific)
+# Transfer separately to each workstation or server.
+/field/maps/

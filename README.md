@@ -1,6 +1,18 @@
 # B2B Micromegas 模拟
 
-项目使用 ANSYS SOLID123 基底场合成指定工作电势。Phase 0 统一配置、单位、场图验收与回归；Phase 1 增加独立 Magboltz 宏观输运、连续单电子雪崩观察、透网/增益/时间统计与 HV、Ed、深度扫描。保留原有 HEED 共同入射径迹配对模型。事件数据保存为 CSV 和 ROOT TTree。当前无权重场、Ge 动态电阻模型、APV25 或真实双面共同读出时间响应。
+**[Reference 抽样库 V1](docs/RESPONSE_LIBRARY_V1.md)**　已建立可独立加载的 PILOT 数据包，包含四组 π⁻ / μ⁻ 入射条件、480 条雪崩记录和离子模板。支持按 PID、动量、θ、φ 查询，以及 ROOT 输出和 Python 采样接口。正式离子和 HEED 角度生产命令见该文档。[结果目录整理方案](docs/RESULTS_REORGANIZATION.md)。
+
+**[正离子归一化模板与快速模拟](docs/ION_TEMPLATE.md)**　六条已有雪崩的离线先导研究及 Level 1 可选 `--ion-template` 模式。正式分层训练与独立留出计划已生成。
+
+**[离线正离子与总感应电流](docs/AR_ION_PROXY.md)**　Phase 5 的 `--argon` 使用纯 Ar 中 Ar⁺ 的场依赖迁移率近似。已重放一条 B 面完整单电子雪崩，并与同源电子电流相加。保留 Level 1 收集代理和旧 TEST_ONLY 模式。真实混合气迁移率尚待验证。
+
+**[Level 1 离线快速模拟](docs/LEVEL1.md)**　从既有 π⁻ 或 μ⁻ HEED 库抽取 A/B 配对径迹，恒速漂移后抽取含零有效增益，生成理想 CR-RC 波形和 16 个公共时钟采样点。入口为 `bash scripts/run_level1.sh --beam pi0 --output results/07_verification/my_level1`。使用新输出目录，仅读取历史数据。结果属于收集电荷代理。
+
+**Phase 5 前置研究（Reference 3 mm）**　[验收报告、图表及 WSL 命令](docs/PHASE5_PRELIBRARY_REPORT.md) · [事前判据](docs/PHASE5_CRITERIA.md) · [独立源码](phase5/) · [数据字段](docs/data_schema.md#phase-5)。本轮使用 AB 双面 760 V、3500 V/cm，直接核验历史场图哈希。0.20 mm 为候选漂移参考面。单电子验证入口 `phase5/plan.py` 默认只列计划。正式建库尚待物理验收。
+
+项目使用 ANSYS SOLID123 基底场合成指定工作电势。Phase 0 统一配置、单位、场图验收与回归。Phase 1 增加独立 Magboltz 宏观输运、连续单电子雪崩观察、透网/增益/时间统计与 HV、Ed、深度扫描。保留原有 HEED 共同入射径迹配对模型。事件数据保存为 CSV 和 ROOT TTree。
+
+当前研究使用 Reference 3 mm 简化几何。见 [电子感应、理想读出与波形抽样](docs/REFERENCE_READOUT.md)。独立信号构建保留原生产源码，已有 π⁻ 波形可通过 `bash scripts/replay_reference_readout.sh 新输出目录` 在 hep_env 中回放。H32 暂停。混合气正离子、动态 Ge、分立 Pad 和实测前端响应尚未纳入。
 
 阅读：[Phase 0/1 交付报告](docs/PHASE0_PHASE1_REPORT.md) · [物理设计](docs/physics_design.md) · [源码架构](docs/architecture.md) · [坐标和单位](docs/coordinates_and_units.md) · [数据结构](docs/data_schema.md) · [验收证据](docs/VALIDATION.md) · [维护约定](AGENTS.md)。
 

@@ -1,5 +1,17 @@
 # 数据结构、元数据与 ROOT 约定
 
+## Phase 5
+
+**p5.2 离线扩展**　见 [AR_ION_PROXY](AR_ION_PROXY.md)。`AR_ION_PROXY.root` 内的 Metadata 包含模型、表哈希、输入和完成状态。mobility 前三行为 1000、3500、76000 V/cm 的换算检查，随后两行记录实际查询的最小与最大场强（无离子时省略）。仅完整、同源的注入生成 currents、shaped、timing、samples。currents.csv 和同名树按 (side,t_ns) 提供 I_e_fC_ns、I_ion_fC_ns、I_total_fC_ns。这里 side 指权重电极，注入侧见 Metadata.side。AR_ION_PROXY 为离子分量，IDEAL_ANODE_ELECTRON_PLUS_AR_ION_PROXY 为两分量之和，COLLECTION_ONLY_PROXY 仅用于比较。truncated 统计越过短窗口末端的轨迹数，complete 说明长窗内的输运是否完成。
+
+[报告及运行方法](PHASE5_PRELIBRARY_REPORT.md)使用独立 p5.1 格式。保留 Phase 2 / Iteration 3 原始格式。所有目录均须新建，ROOT 与同目录 CSV、JSON 和哈希清单一起使用。下列键在相应运行目录内唯一。
+
+- `audit/data.root` 的 Reference 以 (run_id,side,event) 关联 480 个原注入。BirthIndex 保留 160 个有电离诊断的注入及其 seed、initial_electron_id、ni、total、区域数、weight_e。BirthsA16/B16/A64/B64 各树以 Metadata.tables 给定原 run 和侧面，按 event 关联索引，再以 ionisation 区分同一注入的电离。x_cm、y_cm 未折回，z_cm 全局，t_ns 与原注入同钟，field_magnitude_Vcm 和 field_status 为出生处场查询。没有诊断的 run 不以空树表示。PrimaryPhase 的 depth_bin 为以 0.001、0.003、0.0075、0.015、0.020、0.05、0.15、0.29、0.299 cm 为分点的左闭区间编号 0–9，−1 为漂移区外。ix、iy 为 x/pitch 和 y/pitch 小数部分的八等分编号。
+- `plan.json` 决定 task、fold、side、depth_um、seed、输入与构建。task/tryNNNN 下 event=0，每次只有一个初始电子；只用有 accepted.json 且文件哈希一致的尝试。原事件表、端点、四组旧面、出生点、signal_A 或 signal_B 的原电流、积分和网格一起保存。失败或中断保留 cost.json（有正常退出处理时）及日志。分母同时给计划覆盖率和已完成集合效率，缺失尝试无物理响应。
+- `summary/data.root` 的 Surface 以 (task,ref_cm) 标识同一次注入的多个观测。eligible 表示从上游出发，direct 为面上注入。forward_count 为合格初始电子正向穿越次数，child_cross 为发生过正向穿越的子代路径条数，upstream_births 按空间计数，prior_births 按首次穿越前的时间计数（无穿越时此列不适用）。t_ns 为首穿越估计或直接注入时刻，bracket_ns 为右减左的完整夹区宽度。E_left/right_eV、k 向量是夹区两端状态，非插值处精确速度。dx_cm、dy_cm 是原坐标位移，phase_x/y 为周期相位。pull_t、pull_x/y 分母为预测时间与位置标准差。first_rel_ns、mean_rel_ns、Q_rel_fC、cfd_ns、fit_t20_ns 只在有 0.020 cm 对齐核时给出，时间缺失为 NaN，统计 JSON 为 null。
+- Current 的 (task,kind,t_rel_ns) 给 A、B、AB 三个电极的平均电流 fC/ns。direct 为完整注入，crossing 为首穿越下游；以 Surface 行确定绝对时间原点。每条记录全体子代共用相同的时间平移。离线出生点取同一 task 的 `csv/validation_X.csv.ionisations.csv`，时间平移使用 assemble 返回的目标时刻减源时刻。模型为 electron、ion、joint 或 proxy，当前生产计划只保存 electron。
+- `TEST_ONLY*/TEST_ONLY.root` 的 Metadata 标明选取的源与参数。tracks 的 id 为该注入的 ionisation，seed 是独立离子流，边界为几何推断。short、long 的 t_ns 为格中心，A/B/AB_fC_ns 和 native_* 单位 fC/ns，Q_*_fC 为带符号积分。partial 选择只代表所选粒子，未完成轨迹禁止合成。plate 的 sign、n 标识方向与同事件离子数。独立解析对照 TEST_ONLY_pair 的 timing、samples、shaped 按电极 side 和 model 组织，value_norm 为归一化响应。各目录 readback.json 给出条目与回读抽查数。
+
 每批在 `results/<category>/<run_id>/` 下创建独立目录，不覆盖旧批次。根目录名给出运行 ID；`run_parameters.json`、`environment.json` 和场图报告记录实际操作而不是只记录用户期望。相同 event ID 仅在同一批次和同一物理事件命名空间内有意义。单电子 A/B 是独立样本；HEED 才是真正的共同入射轨迹配对。
 
 ## 1. 场图/元数据（既有兼容格式）

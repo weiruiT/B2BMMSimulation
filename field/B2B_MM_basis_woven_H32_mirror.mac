@@ -1,0 +1,857 @@
+! B2B_MM_basis_woven_H32_mirror.mac - MAPDL 2025 R1, fresh directory only.
+! X and Y mirror planes at 0 and pitch. Translation repeats at 2*pitch.
+! Garfield++ ComponentAnsys123: Initialise(...,"mm"), SetMedium(0, &gas),
+! EnableMirrorPeriodicityX() and EnableMirrorPeriodicityY().
+! Use mesh_h for the envelope. Convert mm to cm by multiplying by 0.1.
+! Potential = sum over sides of HV*PHI_AMP + Ed*drift_mm/10*PHI_DRIFT.
+! mirror_check.txt records electrode and superposition checks only.
+FINISH
+/CLEAR,START
+! Leave any existing field data in place.
+/INQUIRE,map_exists,EXIST,NLIST,lis
+*IF,map_exists,EQ,1,THEN
+    *MSG,FATAL
+    Field output already exists. Use a fresh working directory.
+*ENDIF
+/INQUIRE,map_exists,EXIST,ELIST,lis
+*IF,map_exists,EQ,1,THEN
+    *MSG,FATAL
+    Field output already exists. Use a fresh working directory.
+*ENDIF
+/INQUIRE,map_exists,EXIST,MPLIST,lis
+*IF,map_exists,EQ,1,THEN
+    *MSG,FATAL
+    Field output already exists. Use a fresh working directory.
+*ENDIF
+/INQUIRE,map_exists,EXIST,geometry,txt
+*IF,map_exists,EQ,1,THEN
+    *MSG,FATAL
+    Field output already exists. Use a fresh working directory.
+*ENDIF
+/INQUIRE,map_exists,EXIST,PHI_AMP_A,lis
+*IF,map_exists,EQ,1,THEN
+    *MSG,FATAL
+    Field output already exists. Use a fresh working directory.
+*ENDIF
+/INQUIRE,map_exists,EXIST,PHI_DRIFT_A,lis
+*IF,map_exists,EQ,1,THEN
+    *MSG,FATAL
+    Field output already exists. Use a fresh working directory.
+*ENDIF
+/INQUIRE,map_exists,EXIST,PHI_AMP_B,lis
+*IF,map_exists,EQ,1,THEN
+    *MSG,FATAL
+    Field output already exists. Use a fresh working directory.
+*ENDIF
+/INQUIRE,map_exists,EXIST,PHI_DRIFT_B,lis
+*IF,map_exists,EQ,1,THEN
+    *MSG,FATAL
+    Field output already exists. Use a fresh working directory.
+*ENDIF
+/INQUIRE,map_exists,EXIST,DIRECT_CHECK,lis
+*IF,map_exists,EQ,1,THEN
+    *MSG,FATAL
+    Field output already exists. Use a fresh working directory.
+*ENDIF
+/INQUIRE,map_exists,EXIST,woven_geometry,txt
+*IF,map_exists,EQ,1,THEN
+    *MSG,FATAL
+    Field output already exists. Use a fresh working directory.
+*ENDIF
+/INQUIRE,map_exists,EXIST,mirror_check,txt
+*IF,map_exists,EQ,1,THEN
+    *MSG,FATAL
+    Field output already exists. Use a fresh working directory.
+*ENDIF
+
+/FILNAME,B2B_MM_H32_mirror
+/PREP7
+
+! ============================================================
+! B2B Micromegas - woven H32 mirror cell
+! Electrostatic basis field generation for Garfield++
+!
+! Length: mm
+! Potential: V
+! Nominal drift field: V/cm
+!
+! A side: positive Z
+! B side: negative Z
+! ============================================================
+
+! ============================================================
+! 1. Geometry parameters
+! All dimensions are in mm
+! ============================================================
+
+*AFUN,RAD
+
+mesh_no = 325
+pitch   = 25.4/mesh_no
+
+! Nominal diameter of one wire
+wire_d = 0.023
+wire_r = wire_d/2
+
+! Total thickness of the woven mesh
+mesh_h = 0.032
+
+! Sinusoidal centreline amplitude
+weave_a = (mesh_h-wire_d)/2
+
+! Nominal overlap at the crossing point
+overlap = 2*wire_d-mesh_h
+
+! Wave number
+pi_val = ACOS(-1)
+wave_k = pi_val/pitch
+
+! Amplification gaps
+gap_a = 0.100
+gap_b = 0.100
+
+! Drift gaps
+drift_a = 3.000
+drift_b = 3.000
+
+! Central PCB
+pcb_h   = 2.000
+eps_pcb = 4.2
+
+! Initial FEM mesh sizes
+h_global = 0.015
+h_wire   = 0.002
+
+! Direct solution for validation
+do_check = 1
+
+! Reference operating point
+hv_a = 760
+ed_a = 3500
+
+hv_b = 760
+ed_b = 3500
+
+
+! ============================================================
+! 2. Derived coordinates
+! ============================================================
+
+xmin = 0
+xmax = pitch
+ymin = xmin
+ymax = xmax
+cell_x = xmax-xmin
+cell_y = ymax-ymin
+
+! ------------------------------------------------------------
+! A side: positive Z
+! ------------------------------------------------------------
+
+za = pcb_h/2
+
+! Mesh surface closest to Ge
+zma_inner = za + gap_a
+
+! Mesh centre plane
+zma = zma_inner + mesh_h/2
+
+! Mesh surface closest to cathode
+zma_outer = zma_inner + mesh_h
+
+! Cathode position
+zca = zma_outer + drift_a
+
+! ------------------------------------------------------------
+! B side: negative Z
+! ------------------------------------------------------------
+
+zb = -pcb_h/2
+
+zmb_inner = zb - gap_b
+
+zmb = zmb_inner - mesh_h/2
+
+zmb_outer = zmb_inner - mesh_h
+
+zcb = zmb_outer - drift_b
+
+! ============================================================
+! 3. Element and material definitions
+! ============================================================
+
+KEYW,PR_ELMAG,1
+KEYW,MAGELC,1
+
+ET,1,SOLID123
+KEYOPT,1,5,2
+
+! Material 1: Gas
+MP,PERX,1,1.0
+
+! Material 2: PCB
+MP,PERX,2,eps_pcb
+
+! Materials 3 and 4: Mesh A and Mesh B
+! All their nodes will be fixed at electrode potentials.
+! PERX=10 is only a numerical material marker.
+! It is NOT the physical permittivity of the metal.
+
+MP,PERX,3,10.0
+MP,PERX,4,10.0
+
+CSYS,0
+WPCSYS,-1,0
+
+! ============================================================
+! 4. Front mesh A: circular sections normal to four wire paths
+! ============================================================
+! The wire paths are cubic splines through analytic cosine samples
+! and have the analytic tangent at each spline join. Six equal
+! half-pitch spans end at an extremum or an inflection point.
+! At both cut planes the crossing wire tangent is normal to the plane.
+!
+! Wire x at y=j*p: z=zma+(-1)^j*A*cos(k*x), j=0,1
+! Wire y at x=i*p: z=zma-(-1)^i*A*cos(k*y), i=0,1
+CSYS,0
+BOPTN,KEEP,NO
+*DIM,wire_kp,ARRAY,25
+*DIM,wire_path,ARRAY,6
+wire_u0 = -pitch
+wire_du = pitch/8
+
+*DO,iwire,1,4
+    ALLSEL,ALL
+    *GET,kp_base,KP,0,NUM,MAX
+    *GET,nvol0,VOLU,0,COUNT
+    wire_off = 0
+    wire_sign = 1
+    *IF,iwire,EQ,2,THEN
+        wire_off = pitch
+        wire_sign = -1
+    *ELSEIF,iwire,EQ,3,THEN
+        wire_sign = -1
+    *ELSEIF,iwire,EQ,4,THEN
+        wire_off = pitch
+    *ENDIF
+
+    *DO,ik,1,25
+        wire_u = wire_u0+(ik-1)*wire_du
+        ! Reuse the cosine phase after exactly 2 pitches.
+        wire_phase = wire_u0+MOD(ik-1,16)*wire_du
+        wire_z = zma+wire_sign*weave_a*COS(wave_k*wire_phase)
+        wire_kp(ik) = kp_base+ik
+        *IF,iwire,LE,2,THEN
+            K,wire_kp(ik),wire_u,wire_off,wire_z
+        *ELSE
+            K,wire_kp(ik),wire_off,wire_u,wire_z
+        *ENDIF
+    *ENDDO
+
+    *DO,isp,1,6
+        ik = 4*(isp-1)+1
+        u1 = wire_u0+MOD(ik-1,16)*wire_du
+        u2 = wire_u0+MOD(ik+3,16)*wire_du
+        slope1 = -wire_sign*weave_a*wave_k*SIN(wave_k*u1)
+        slope2 = -wire_sign*weave_a*wave_k*SIN(wave_k*u2)
+        *GET,line_before,LINE,0,NUM,MAX
+        ! BSPLIN wants OUTWARD tangent vectors at both ends.
+        *IF,iwire,LE,2,THEN
+            BSPLIN,wire_kp(ik),wire_kp(ik+1),wire_kp(ik+2),wire_kp(ik+3),wire_kp(ik+4),,-1,0,-slope1,1,0,slope2
+        *ELSE
+            BSPLIN,wire_kp(ik),wire_kp(ik+1),wire_kp(ik+2),wire_kp(ik+3),wire_kp(ik+4),,0,-1,-slope1,0,1,slope2
+        *ENDIF
+        *GET,wire_path(isp),LINE,0,NUM,MAX
+        *IF,wire_path(isp),LE,line_before,THEN
+            *MSG,FATAL,iwire,isp
+            BSPLIN produced no line for wire %I, span %I.
+        *ENDIF
+    *ENDDO
+
+    slope0 = -wire_sign*weave_a*wave_k*SIN(wave_k*wire_u0)
+    wire_z0 = zma+wire_sign*weave_a*COS(wave_k*wire_u0)
+    ! The two in-plane directions are perpendicular to the tangent.
+    *IF,iwire,LE,2,THEN
+        WPLANE,-1,wire_u0,wire_off,wire_z0,wire_u0,wire_off+1,wire_z0,wire_u0-slope0,wire_off,wire_z0+1
+    *ELSE
+        WPLANE,-1,wire_off,wire_u0,wire_z0,wire_off-1,wire_u0,wire_z0,wire_off,wire_u0-slope0,wire_z0+1
+    *ENDIF
+    CYL4,0,0,0,0,wire_r,360,0
+    *GET,wire_section,AREA,0,NUM,MAX
+    VDRAG,wire_section,,,,,,wire_path(1),wire_path(2),wire_path(3),wire_path(4),wire_path(5),wire_path(6)
+    *IF,_STATUS,EQ,3,THEN
+        *MSG,FATAL,iwire
+        VDRAG failed for wire %I.
+    *ENDIF
+    ALLSEL,ALL
+    *GET,nvol,VOLU,0,COUNT
+    *IF,nvol,LE,nvol0,THEN
+        *MSG,FATAL,iwire
+        VDRAG generated no volume for wire %I.
+    *ENDIF
+*ENDDO
+
+! ============================================================
+! 5. Union and clip Mesh A
+! ============================================================
+CSYS,0
+WPCSYS,-1,0
+ALLSEL,ALL
+VADD,ALL
+ALLSEL,ALL
+*GET,nvol,VOLU,0,COUNT
+*IF,nvol,NE,1,THEN
+    *MSG,FATAL,nvol
+    Expected one volume for the union of all mesh A sweeps. Found %I.
+*ENDIF
+*GET,wire_union,VOLU,0,NUM,MIN
+
+! The sacrificial clipping block extends beyond the complete mesh
+! in z. VINV consumes both inputs and retains their intersection.
+wire_clip = wire_union+1
+NUMSTR,VOLU,wire_clip
+BLOCK,xmin,xmax,ymin,ymax,zma-pitch,zma+pitch
+NUMSTR,VOLU,1
+VINV,wire_union,wire_clip
+ALLSEL,ALL
+*GET,nvol,VOLU,0,COUNT
+*IF,nvol,NE,1,THEN
+    *MSG,FATAL,nvol
+    Expected one clipped mesh A volume. Found %I.
+*ENDIF
+*GET,vma,VOLU,0,NUM,MIN
+VSUM,FINE
+*GET,mesh_vol_a,VOLU,vma,VOLU
+*IF,mesh_vol_a,LE,0,THEN
+    *MSG,FATAL
+    Clipped mesh A has zero volume.
+*ENDIF
+
+! ============================================================
+! 6. Reflect the clipped mesh to side B
+! ============================================================
+! The midplane is z=0 for equal amplification gaps. Using the
+! midpoint of the two mesh centres preserves both specified gaps.
+reflect_z = (zma+zmb)/2
+LOCAL,11,0,0,0,reflect_z
+VSYMM,Z,vma,,,,1
+CSYS,0
+WPCSYS,-1,0
+ALLSEL,ALL
+*GET,nvol,VOLU,0,COUNT
+*IF,nvol,NE,2,THEN
+    *MSG,FATAL,nvol
+    Expected two volumes after reflecting the woven mesh. Found %I.
+*ENDIF
+VSEL,U,VOLU,,vma
+*GET,vmb,VOLU,0,NUM,MIN
+VSUM,FINE
+*GET,mesh_vol_b,VOLU,vmb,VOLU
+mesh_vol_diff = ABS(mesh_vol_b-mesh_vol_a)
+*IF,mesh_vol_diff,GT,mesh_vol_a*1e-3,THEN
+    *MSG,FATAL,mesh_vol_a,mesh_vol_b
+    Mesh volume mismatch after reflection. A = %G B = %G mm^3.
+*ENDIF
+
+! ============================================================
+! 7. PCB, gas, and conformal material interfaces
+! ============================================================
+ALLSEL,ALL
+*GET,vol_max,VOLU,0,NUM,MAX
+vpcb = vol_max+1
+NUMSTR,VOLU,vpcb
+BLOCK,xmin,xmax,ymin,ymax,zb,za
+BLOCK,xmin,xmax,ymin,ymax,za,zca
+BLOCK,xmin,xmax,ymin,ymax,zcb,zb
+vga = vpcb+1
+vgb = vpcb+2
+NUMSTR,VOLU,1
+
+! Use both metal volumes as meshable domains and remove their
+! interiors from the gas. Leave touching faces joined.
+VSBV,vga,vma,,DELETE,KEEP
+ALLSEL,ALL
+VSBV,vgb,vmb,,DELETE,KEEP
+ALLSEL,ALL
+VGLUE,ALL
+ALLSEL,ALL
+*GET,nvol,VOLU,0,COUNT
+*IF,nvol,NE,5,THEN
+    *MSG,FATAL,nvol
+    Expected PCB, gas A/B and mesh A/B after Boolean operations. Found %I.
+*ENDIF
+
+! ============================================================
+! 8. Material assignment after Boolean operations
+! ============================================================
+
+CSYS,0
+ALLSEL,ALL
+
+! Default: gas
+VATT,1,,1
+
+! Central PCB
+VSEL,S,LOC,Z,-pcb_h/4,pcb_h/4
+*GET,nvol,VOLU,0,COUNT
+
+*IF,nvol,NE,1,THEN
+    *MSG,FATAL,nvol
+    PCB volume identification failed. Count = %I
+*ENDIF
+
+VATT,2,,1
+CM,VOL_PCB,VOLU
+
+! Mesh A
+ALLSEL,ALL
+VSEL,S,LOC,Z,zma-wire_r,zma+wire_r
+*GET,nvol,VOLU,0,COUNT
+
+*IF,nvol,NE,1,THEN
+    *MSG,FATAL,nvol
+    Mesh A material assignment failed. Count = %I
+*ENDIF
+
+VATT,3,,1
+CM,VOL_MESH_A,VOLU
+
+! Mesh B
+ALLSEL,ALL
+VSEL,S,LOC,Z,zmb-wire_r,zmb+wire_r
+*GET,nvol,VOLU,0,COUNT
+
+*IF,nvol,NE,1,THEN
+    *MSG,FATAL,nvol
+    Mesh B material assignment failed. Count = %I
+*ENDIF
+
+VATT,4,,1
+CM,VOL_MESH_B,VOLU
+
+ALLSEL,ALL
+
+! Geometry diagnostics in the batch log
+VLIST,ALL
+
+! ============================================================
+! 9. Free tetrahedra. Opposite faces are independent mirror planes.
+MSHKEY,0
+SMRTSIZE,OFF
+MOPT,LSMO,OFF
+ESIZE,h_global
+SELTOL,1e-7
+! Preserve the original local refinement along the wire surfaces.
+ALLSEL,ALL
+CMSEL,S,VOL_MESH_A
+CMSEL,A,VOL_MESH_B
+ASLV,S
+LSLA,S
+LESIZE,ALL,h_wire,,,1,1,,,0
+ALLSEL,ALL
+
+MSHAPE,1,3D
+TYPE,1
+VMESH,ALL
+ALLSEL,ALL
+*GET,n_solid_vol,VOLU,0,COUNT
+cur_vol = 0
+*DO,ivol,1,n_solid_vol
+    cur_vol = VLNEXT(cur_vol)
+    VSEL,S,VOLU,,cur_vol
+    ESLV,S
+    *GET,n_el_vol,ELEM,0,COUNT
+    *IF,n_el_vol,LE,0,THEN
+        *MSG,FATAL,cur_vol
+        Volume %I has no solid elements after VMESH.
+    *ENDIF
+    ALLSEL,ALL
+*ENDDO
+
+! Compress numbering before creating selections, constraints or output files.
+NUMCMP,NODE
+NUMCMP,ELEM
+
+! ============================================================
+! 10. Electrode node components
+! ============================================================
+
+CSYS,0
+SELTOL,1e-7
+
+! Both effective anode surfaces
+NSEL,S,LOC,Z,za
+NSEL,A,LOC,Z,zb
+CM,N_ANODE,NODE
+*GET,n_an,NODE,0,COUNT
+
+! Cathode A
+ALLSEL,ALL
+NSEL,S,LOC,Z,zca
+CM,N_CATH_A,NODE
+*GET,n_ca,NODE,0,COUNT
+
+! Cathode B
+ALLSEL,ALL
+NSEL,S,LOC,Z,zcb
+CM,N_CATH_B,NODE
+*GET,n_cb,NODE,0,COUNT
+
+! All nodes of Mesh A
+ALLSEL,ALL
+ESEL,S,MAT,,3
+NSLE,S,ALL
+CM,N_MESH_A,NODE
+*GET,n_ma,NODE,0,COUNT
+
+! All nodes of Mesh B
+ALLSEL,ALL
+ESEL,S,MAT,,4
+NSLE,S,ALL
+CM,N_MESH_B,NODE
+*GET,n_mb,NODE,0,COUNT
+
+! Check that no electrode component is empty
+n_min = MIN(n_an,n_ca,n_cb,n_ma,n_mb)
+
+*IF,n_min,LE,0,THEN
+    *MSG,FATAL
+    At least one electrode node component is empty.
+*ENDIF
+
+! Check overlap between electrode node components
+ALLSEL,ALL
+CMSEL,S,N_ANODE
+CMSEL,A,N_CATH_A
+CMSEL,A,N_CATH_B
+CMSEL,A,N_MESH_A
+CMSEL,A,N_MESH_B
+
+*GET,n_union,NODE,0,COUNT
+
+n_sum = n_an+n_ca+n_cb+n_ma+n_mb
+
+*IF,n_union,NE,n_sum,THEN
+    *MSG,FATAL
+    Electrode node components overlap.
+*ENDIF
+
+ALLSEL,ALL
+
+! ============================================================
+! 10b. No free surface charge on the exposed gas and PCB side faces.
+! The natural boundary condition is n dot D = 0. All wire nodes on
+! the cuts belong to the corresponding fixed-potential electrode.
+ALLSEL,ALL
+CSYS,0
+*GET,nnode,NODE,0,COUNT
+*GET,last_node,NODE,0,NUM,MAX
+*IF,last_node,NE,nnode,THEN
+    *MSG,FATAL
+    Expected contiguous node numbering.
+*ENDIF
+
+! Mark the five disjoint Dirichlet groups. Group 1 is grounded.
+*DIM,electrode,ARRAY,nnode
+*DIM,elec_name,CHAR,5
+elec_name(1) = 'N_ANODE','N_MESH_A','N_CATH_A','N_MESH_B','N_CATH_B'
+*DO,igroup,1,5
+    CMSEL,S,%elec_name(igroup)%
+    *GET,group_count,NODE,0,COUNT
+    node_id = 0
+    *DO,ig_node,1,group_count
+        node_id = NDNEXT(node_id)
+        electrode(node_id) = igroup
+    *ENDDO
+*ENDDO
+
+*DIM,face_free,ARRAY,4
+*DO,iface,1,4
+    ALLSEL,ALL
+    *IF,iface,EQ,1,THEN
+        NSEL,S,LOC,X,xmin
+    *ELSEIF,iface,EQ,2,THEN
+        NSEL,S,LOC,X,xmax
+    *ELSEIF,iface,EQ,3,THEN
+        NSEL,S,LOC,Y,ymin
+    *ELSE
+        NSEL,S,LOC,Y,ymax
+    *ENDIF
+    *DO,igroup,1,5
+        CMSEL,U,%elec_name(igroup)%
+    *ENDDO
+    *GET,face_free(iface),NODE,0,COUNT
+    *IF,face_free(iface),LE,0,THEN
+        *MSG,FATAL,iface
+        No free nodes on mirror plane %I.
+    *ENDIF
+*ENDDO
+ALLSEL,ALL
+
+! 11. Export common field-map files
+! ============================================================
+
+ALLSEL,ALL
+CSYS,0
+
+/PAGE,10000,132,10000,132
+
+/OUTPUT,NLIST,lis
+NLIST,,,,COORD
+/OUTPUT
+
+/OUTPUT,ELIST,lis
+ELIST
+/OUTPUT
+
+/OUTPUT,MPLIST,lis
+MPLIST
+/OUTPUT
+
+! Keep the original numeric fields. Use the sidecar for woven geometry.
+*GET,nn,NODE,0,COUNT
+*GET,ne,ELEM,0,COUNT
+
+*CFOPEN,geometry,txt
+
+*VWRITE,pitch,gap_a,gap_b
+(3E24.16)
+
+*VWRITE,drift_a,drift_b,pcb_h
+(3E24.16)
+
+*VWRITE,nn,ne,wire_d
+(3E24.16)
+
+*CFCLOS
+
+*CFOPEN,woven_geometry,txt
+*VWRITE
+('format B2B_WOVEN_H32_V1')
+*VWRITE
+('lateral_boundary mirror_xy')
+*VWRITE,mesh_no
+('mesh_per_inch ',1E21.13)
+*VWRITE,pitch
+('pitch_mm ',1E21.13)
+*VWRITE,wire_d
+('wire_d_mm ',1E21.13)
+*VWRITE,mesh_h
+('mesh_h_mm ',1E21.13)
+*VWRITE,weave_a
+('amplitude_mm ',1E21.13)
+*VWRITE,overlap
+('nominal_crossing_overlap_mm ',1E21.13)
+*VWRITE,xmin,xmax
+('x_bounds_mm ',2E21.13)
+*VWRITE,ymin,ymax
+('y_bounds_mm ',2E21.13)
+*VWRITE,cell_x,cell_y
+('xy_cell_mm ',2E21.13)
+*VWRITE,h_global,h_wire
+('element_sizes_mm ',2E21.13)
+*VWRITE,2*cell_x,2*cell_y
+('xy_period_mm ',2E21.13)
+*VWRITE,za,zma_inner,zma,zma_outer,zca
+('side_a_z_mm ',5E21.13)
+*VWRITE,zb,zmb_inner,zmb,zmb_outer,zcb
+('side_b_z_mm ',5E21.13)
+*VWRITE
+('side_z_order anode mesh_inner mesh_center mesh_outer cathode')
+*VWRITE
+('materials gas=1 pcb=2 mesh_a=3 mesh_b=4')
+*VWRITE,hv_a,ed_a,hv_b,ed_b
+('direct_hv_a_v_ed_a_v_per_cm_hv_b_v_ed_b_v_per_cm ',4E19.11)
+*CFCLOS
+
+SAVE
+FINISH
+
+! ============================================================
+! 12. Basis voltage configurations
+!
+! Row 1 = Mesh A
+! Row 2 = Cathode A
+! Row 3 = Mesh B
+! Row 4 = Cathode B
+! ============================================================
+
+*DIM,bc,ARRAY,4,5
+
+! AMP_A
+bc(1,1) = -1,-1,0,0
+
+! DRIFT_A
+bc(1,2) = 0,-1,0,0
+
+! AMP_B
+bc(1,3) = 0,0,-1,-1
+
+! DRIFT_B
+bc(1,4) = 0,0,0,-1
+
+! Direct solution for verification
+bc(1,5) = -hv_a
+bc(2,5) = -hv_a-ed_a*drift_a/10
+
+bc(3,5) = -hv_b
+bc(4,5) = -hv_b-ed_b*drift_b/10
+
+n_cases = 4+do_check
+*DIM,phi_now,ARRAY,nnode
+*DIM,phi_combined,ARRAY,nnode
+
+*DIM,electrode_residual,ARRAY,n_cases
+*DIM,scale_basis,ARRAY,4
+scale_basis(1) = hv_a,ed_a*drift_a/10,hv_b,ed_b*drift_b/10
+electrode_tol_v = 1e-8
+linear_tol_v = 1e-6
+linear_residual = -1
+
+! ============================================================
+! 13. Solve the basis fields
+! ============================================================
+
+*DO,ib,1,n_cases
+
+    FINISH
+    /SOLU
+
+    ALLSEL,ALL
+    ANTYPE,STATIC,NEW
+
+    EQSLV,SPARSE
+
+    ! Only electrodes receive Dirichlet loads.
+    DDELE,ALL,VOLT
+
+    ! Ground both effective anode surfaces
+    D,N_ANODE,VOLT,0
+
+    ! Apply basis excitation
+    D,N_MESH_A,VOLT,bc(1,ib)
+    D,N_CATH_A,VOLT,bc(2,ib)
+
+    D,N_MESH_B,VOLT,bc(3,ib)
+    D,N_CATH_B,VOLT,bc(4,ib)
+
+    ALLSEL,ALL
+    *GET,ce_count,CE,0,NUM
+    *IF,ce_count,NE,0,THEN
+        *MSG,FATAL,ib,ce_count
+        Unexpected constraints in mirror case %I. Found %I equations.
+    *ENDIF
+    OUTRES,ALL,ALL
+    SOLVE
+    FINISH
+    /POST1
+
+    SET,LAST
+    ALLSEL,ALL
+    CSYS,0
+
+    *VGET,phi_now(1),NODE,1,VOLT
+
+    *DO,node_id,1,nnode
+        igroup = electrode(node_id)
+        *IF,igroup,LE,0,THEN
+            *CYCLE
+        *ENDIF
+        expected_phi = 0
+        *IF,igroup,GT,1,THEN
+            expected_phi = bc(igroup-1,ib)
+        *ENDIF
+        dphi = ABS(phi_now(node_id)-expected_phi)
+        electrode_residual(ib) = MAX(electrode_residual(ib),dphi)
+    *ENDDO
+    *IF,electrode_residual(ib),GT,electrode_tol_v,THEN
+        *MSG,FATAL,ib,electrode_residual(ib)
+        Electrode VOLT mismatch. Case %I, maximum residual %G V.
+    *ENDIF
+
+    *IF,ib,LE,4,THEN
+        *VFACT,1,1,scale_basis(ib)
+        *VOPER,phi_combined(1),phi_combined(1),ADD,phi_now(1)
+    *ELSE
+        linear_residual = 0
+        *DO,node_id,1,nnode
+            dphi = ABS(phi_combined(node_id)-phi_now(node_id))
+            linear_residual = MAX(linear_residual,dphi)
+        *ENDDO
+        *IF,linear_residual,GT,linear_tol_v,THEN
+            *MSG,FATAL,linear_residual
+            Basis superposition disagrees with the direct solution by %G V.
+        *ENDIF
+    *ENDIF
+
+    /GRAPHICS,FULL
+    /PAGE,10000,132,10000,132
+
+    ! High-precision nodal potentials
+    /FORMAT,10,E,24,16
+
+    *IF,ib,EQ,1,THEN
+
+        /OUTPUT,PHI_AMP_A,lis
+        PRNSOL,VOLT
+        /OUTPUT
+
+    *ELSEIF,ib,EQ,2,THEN
+
+        /OUTPUT,PHI_DRIFT_A,lis
+        PRNSOL,VOLT
+        /OUTPUT
+
+    *ELSEIF,ib,EQ,3,THEN
+
+        /OUTPUT,PHI_AMP_B,lis
+        PRNSOL,VOLT
+        /OUTPUT
+
+    *ELSEIF,ib,EQ,4,THEN
+
+        /OUTPUT,PHI_DRIFT_B,lis
+        PRNSOL,VOLT
+        /OUTPUT
+
+    *ELSE
+
+        /OUTPUT,DIRECT_CHECK,lis
+        PRNSOL,VOLT
+        /OUTPUT
+
+    *ENDIF
+
+    FINISH
+
+*ENDDO
+
+! ============================================================
+! 14. Validation record
+*CFOPEN,mirror_check,txt
+*VWRITE,n_cases,ce_count
+('cases ce_count ',2F12.0)
+*VLEN,1
+*VWRITE,face_free(1),face_free(2),face_free(3),face_free(4)
+('free_nodes_xlo_xhi_ylo_yhi ',4F12.0)
+*VWRITE,electrode_tol_v,linear_tol_v
+('electrode_tolerance_v superposition_tolerance_v ',2E24.16)
+*VWRITE
+('case max_electrode_voltage_error_v')
+*DO,ib,1,n_cases
+    *VLEN,1
+    *VWRITE,ib,electrode_residual(ib)
+    (F8.0,E24.16)
+*ENDDO
+*IF,do_check,EQ,1,THEN
+    *VWRITE,linear_residual
+    ('max_direct_superposition_error_v ',E24.16)
+*ENDIF
+*CFCLOS
+! Use POST1, SET,LAST and PLNSOL,EF,SUM to inspect the final E field.
+FINISH
+SAVE
+
+! ============================================================
+! END
+! ============================================================
