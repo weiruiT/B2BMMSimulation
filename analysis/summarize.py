@@ -14,6 +14,7 @@ import sys
 # The pipeline exports the exact per-run defaults snapshot to this process.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config.defaults import read_defaults
+from config.result_paths import resolve_existing
 
 # Garfield::StatusLeftDriftMedium includes gas exits into the anode's PCB.
 BOUNDARY_ENDPOINT_STATUS = -5
@@ -584,14 +585,14 @@ def write_root(path, data, metadata=None, field_report=None, summary=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("csv", nargs="+", type=Path)
+    parser.add_argument("csv", nargs="+", type=resolve_existing)
     parser.add_argument("--events", required=True, type=int)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--root", type=Path)
     parser.add_argument("--geometry", type=Path, help="ANSYS geometry.txt for anode tolerance checks")
     parser.add_argument("--output-level", choices=("summary", "standard", "debug"),
                         help="Default: source run metadata, or standard for legacy CSVs")
-    parser.add_argument("--run-parameters", type=Path, help="Original run metadata and frozen configuration")
+    parser.add_argument("--run-parameters", type=resolve_existing, help="Original run metadata and frozen configuration")
     args = parser.parse_args()
     metadata, field_report, tolerance_um = read_run_metadata(args.csv, args.output, args.run_parameters)
     recorded_level = metadata.get("output_level")

@@ -7,6 +7,9 @@ import csv
 import json
 import math
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from config.result_paths import resolve_existing
 from statistics import mean, stdev
 
 SPEED_OF_LIGHT_CM_NS = 29.9792458
@@ -236,7 +239,7 @@ def write_root(path, events, count):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("run", type=Path)
+    parser.add_argument("run", type=resolve_existing)
     parser.add_argument("--no-root", action="store_true", help="write JSON only")
     args = parser.parse_args()
     settings = json.loads((args.run / "heed_settings.json").read_text(encoding="utf-8"))

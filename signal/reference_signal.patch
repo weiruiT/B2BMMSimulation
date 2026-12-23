@@ -1,0 +1,112 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -19,7 +19,7 @@
+ if(NOT B2B_CONFIG_RESULT EQUAL 0)
+   message(FATAL_ERROR "Cannot generate B2BMM defaults from ${B2B_DEFAULTS_FILE}")
+ endif()
+-foreach(app check_field single_electron heed_track gas_transport primary_heed muon_response sample_field)
++foreach(app check_field single_electron heed_track gas_transport primary_heed muon_response sample_field signal_validation)
+   add_executable(${app} src/${app}.cc)
+   target_link_libraries(${app} PRIVATE Garfield::Garfield)
+   target_include_directories(${app} PRIVATE "${B2B_GENERATED_DIR}")
+--- a/src/muon_response.cc
++++ b/src/muon_response.cc
+@@ -1,4 +1,5 @@
+ #include "ElectronTransport.hh"
++#include "InducedSignal.hh"
+ #include <Garfield/Random.hh>
+ #include <Garfield/RandomEngineSTL.hh>
+ #include <Garfield/Sensor.hh>
+@@ -39,6 +40,10 @@
+     const double halfWidth=b2b::defaults::sensorHalfWidth_pitch*g.pitch_cm;
+     sensor.SetArea(-halfWidth,-halfWidth,g.cathodeZ_cm(-1),halfWidth,halfWidth,g.cathodeZ_cm(1));
+     Garfield::AvalancheMicroscopic avalanche(&sensor); b2b::ElectronTransport transport(avalanche);
++    std::unique_ptr<b2b::InducedSignal> signal;
++    if (const char* weighting = std::getenv("B2B_SIGNAL_WEIGHTING"))
++      signal = std::make_unique<b2b::InducedSignal>(field,sensor,gas,avalanche,run,weighting);
++    int signalEvent = start;
+     Garfield::RandomEngineSTL engine;
+     std::ifstream input(primary/"csv/primary_electrons.csv"); std::string line;
+     if (!std::getline(input,line) || split(line).size()!=14 || line.find("event,side,cluster,electron,x_cm,y_cm,z_cm,t_ns,mesh_distance_cm,in_drift,")!=0)
+@@ -61,6 +66,7 @@
+     while (std::getline(input,line)) {
+       auto v=split(line); if (v.size()!=14) throw std::runtime_error("Malformed primary electron record");
+       const int event=std::stoi(v[0]); if (event<start) continue; if (event>=start+count) break;
++      if (signal) while (signalEvent < event) signal->finishEvent(signalEvent++);
+       const std::string side=v[1]; const int cluster=std::stoi(v[2]),electron=std::stoi(v[3]);
+       if (side!="A"&&side!="B") throw std::runtime_error("Invalid primary side");
+       const int sign=side=="A"?1:-1; const double x=std::stod(v[4]),y=std::stod(v[5]),z=std::stod(v[6]),t=std::stod(v[7]);
+@@ -98,6 +104,7 @@
+         }
+         if(saveArrivals) arrivalOutput.flush();
+         if(saveTerminals) terminalOutput.flush();
++        if (signal) signal->record(avalanche,obs,g,sign,stream);
+         seedWall=std::chrono::duration<double>(std::chrono::steady_clock::now()-seedStart).count();
+         ++transported;
+       }
+@@ -118,6 +125,7 @@
+       ++sourceRows;
+       if (event!=previousEvent) {std::cout << "Muon event " << event << ", processed initial electrons " << transported << std::endl;previousEvent=event;}
+     }
++    if (signal) while (signalEvent < start+count) signal->finishEvent(signalEvent++);
+     const double elapsed=std::chrono::duration<double>(std::chrono::steady_clock::now()-timeStart).count();
+     std::ofstream settings(run/"response_settings.json");
+     settings << std::setprecision(17) << "{\"start_event\":" << start << ",\"events\":" << count << ",\"active_sides\":\"" << sides
+--- a/src/single_electron.cc
++++ b/src/single_electron.cc
+@@ -1,6 +1,7 @@
+ #include "Simulation.hh"
+ #include "TransportObservables.hh"
+ #include "ElectronTransport.hh"
++#include "InducedSignal.hh"
+ #include <Garfield/AvalancheMicroscopic.hh>
+ #include <Garfield/FundamentalConstants.hh>
+ #include <Garfield/Random.hh>
+@@ -14,6 +15,14 @@
+ #include <cstdlib>
+ 
+ namespace {
++// Garfield::Random::SetEngine stores a copy. When the ion drift switches
++// engines, this adapter allows the single-electron collision sequence to
++// continue from the original state after rebinding.
++struct CollisionStream {
++  Garfield::RandomEngineSTL* engine;
++  double Draw() { return engine->Draw(); }
++};
++
+ struct Injection {
+   double z_cm;
+   double preMeshZ_cm;
+@@ -88,6 +97,12 @@
+     // resets an internal counter that also controls direction normalisation.
+     // Instead capture native pre-step states and match against ordered seeds.
+     b2b::ElectronTransport transport(avalanche);
++    std::unique_ptr<b2b::InducedSignal> signal;
++    if (const char* weighting = std::getenv("B2B_SIGNAL_WEIGHTING")) {
++      const auto folder = output.parent_path().parent_path()/("signal_"+side);
++      b2b::fs::create_directories(folder/"csv");
++      signal = std::make_unique<b2b::InducedSignal>(field,sensor,gas,avalanche,folder,weighting);
++    }
+     // No avalanche-size or time cut: preserve gain and collection statistics.
+     const int sign = side == "A" ? 1 : -1;
+     const auto injection = injectionPlan(g, sign, mode, driftFraction);
+@@ -123,6 +138,8 @@
+         << "event,endpoint,x0_cm,y0_cm,z0_cm,t0_ns,e0_eV,x1_cm,y1_cm,z1_cm,t1_ns,e1_eV,status,collected\n";
+     if (saveDebug) debugPath << std::setprecision(17) << "event,point,x_cm,y_cm,z_cm,t_ns,energy_eV,kx,ky,kz\n";
+     for (int event = 0; event < count; ++event) {
++      if (signal && signal->driftsIons())
++        Garfield::Random::SetEngine(CollisionStream{&collisionEngine});
+       const double x_cm = g.pitch_cm * positionFraction(positionEngine);
+       const double y_cm = g.pitch_cm * positionFraction(positionEngine);
+       double ex = 0, ey = 0, ez = 0;
+@@ -134,6 +151,10 @@
+       // A zero direction vector requests Garfield++ random initial direction.
+       // A single continuous microscopic call preserves the electron at the mesh.
+       const auto observation=transport.simulate(x_cm,y_cm,z0_cm,creationTime_ns);
++      if (signal) {
++        signal->record(avalanche,observation,g,sign,seed+static_cast<unsigned int>(event));
++        signal->finishEvent(event);
++      }
+       const int ne=observation.ne, ni=observation.ni;
+       const auto nend = avalanche.GetNumberOfElectronEndpoints();
+       const auto& electrons = avalanche.GetElectrons();

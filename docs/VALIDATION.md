@@ -1,6 +1,6 @@
 # 电场与单电子雪崩验收
 
-每次运行的数据和日志集中在 `results/<run_id>/`，用 `run_status.json` 判定该批次是否完成。单电子和 HEED 入口共用场图合成与检查流程，随后分别验证各自的事件输出。
+每次运行的数据和日志集中在 `results/<category>/<run_id>/`，用 `run_status.json` 判定该批次是否完成。单电子和 HEED 入口共用场图合成与检查流程，随后分别验证各自的事件输出。
 
 ## 1. ANSYS 电势合成
 
@@ -36,18 +36,18 @@
 
 2026-12-03 开始重构前，在当前项目运行并完成以下批次（不可覆盖）：
 
-- `results/phase0_before_20261203_1796289731_single`：每面 8 次中点注入；两个事件表各 8 行，A/B 分别 4581/11453 个电子端点。
-- `results/phase0_before_20261203_1796289731_heed`：1 个 HEED avalanche 配对事件，2 段、21 个簇、29 个热化电子；保留已有 Layer 3 实现作回归，不代表对真实完整 PCB 粒子输运的验收。
+- `results/07_verification/phase0/phase0_before_20261203_1796289731_single`：每面 8 次中点注入；两个事件表各 8 行，A/B 分别 4581/11453 个电子端点。
+- `results/07_verification/phase0/phase0_before_20261203_1796289731_heed`：1 个 HEED avalanche 配对事件，2 段、21 个簇、29 个热化电子；保留已有 Layer 3 实现作回归，不代表对真实完整 PCB 粒子输运的验收。
 
 同一软件环境、场图、物理工作点、注入设置与种子下完成前后运行，用下列命令校验（把 POST_* 替换为实际后续 run ID）：
 
 ```bash
 python tests/regression.py --self-test
 python tests/regression.py \
-  --single-before results/phase0_before_20261203_1796289731_single \
-  --single-after results/POST_SINGLE \
-  --heed-before results/phase0_before_20261203_1796289731_heed \
-  --heed-after results/POST_HEED
+  --single-before results/07_verification/phase0/phase0_before_20261203_1796289731_single \
+  --single-after results/03_single_electron/POST_SINGLE \
+  --heed-before results/07_verification/phase0/phase0_before_20261203_1796289731_heed \
+  --heed-after results/05_muon_response/POST_HEED
 ```
 
 测试逐项比较：
@@ -71,22 +71,22 @@ python tests/regression.py \
 
 | 测试 | 结果 | 证据路径（相对项目根目录） |
 |---|---|---|
-| Phase 0 单电子 + HEED 固定种子前后全部旧字段、端点、场图、ROOT | VERIFIED，atol=rtol=0 | `results/phase0_after_20261203_1796290202_regression.log` |
-| Field 直接解、实际电极电势、材料和回读 | VERIFIED，328160 节点/223906 单元，基准最大差 5.23e−12 V | `results/phase0_after_20261203_1796290202_single/case/fieldmap_validation.json` |
+| Phase 0 单电子 + HEED 固定种子前后全部旧字段、端点、场图、ROOT | VERIFIED，atol=rtol=0 | `results/07_verification/phase0/phase0_after_20261203_1796290202_regression.log` |
+| Field 直接解、实际电极电势、材料和回读 | VERIFIED，328160 节点/223906 单元，基准最大差 5.23e−12 V | `results/07_verification/phase0/phase0_after_20261203_1796290202_single/case/fieldmap_validation.json` |
 | 场区均值检查及镜像/闭合 | VERIFIED，A/B 体区漂移平均 3510.754/1016.218 V/cm，放大平均轴向 61906.94/66648.74 V/cm | 同批 `csv/field_runtime_validation.json` |
-| 对称工作条件 | VERIFIED（场图采样），放大区最大向量差 259.75 V/cm，漂移区 0.000323 V/cm | `results/phase0_after_20261203_1796290202_field_symmetric/csv/field_runtime_validation.json` |
+| 对称工作条件 | VERIFIED（场图采样），放大区最大向量差 259.75 V/cm，漂移区 0.000323 V/cm | `results/01_field_validation/phase0_after_20261203_1796290202_field_symmetric/csv/field_runtime_validation.json` |
 | A-only、B-only 零电压侧 | VERIFIED，关闭侧采样电势、电场均为零 | 同前缀 `_field_a_only` / `_field_b_only` |
-| 全项目 CMake Release 构建、CTest、Python unittest 和回归工具自测 | VERIFIED，四个程序及测试目标编译，1 个 CTest、16 个 Python unittest、2 个回归自测通过 | `results/phase1_software_tests_1796350515/` |
-| 最终分析模块历史配置兼容及 ROOT 复核 | VERIFIED，新增旧配置回读测试后 17 个 unittest 通过，Phase 0 旧物理统计与 Phase 1 全部每面统计精确一致 | `results/phase1_reanalysis_1796353807/` |
-| Phase 1 连续输运前后严格回归 | VERIFIED，A/B 各 8 个原始事件，4581/11453 端点及旧 ROOT 字段精确相同 | `results/phase1_regression_1796350168/regression.log` |
-| Phase 1 最终配置下已有 HEED 功能严格回归 | VERIFIED，1 条径迹、2 面、21 簇、29 电子及旧 ROOT 精确相同 | `results/phase1_final_heed_1796353070/regression.log` |
-| HV 扫描、Summary 级别、A-only、放大区入口 | VERIFIED，650/660 V，各点 2 注入 | `results/scans/phase1_hv_1796350190/` |
-| Ed 扫描、Debug、B-only、Mesh 上游 | VERIFIED，1000/1500 V/cm，各点 2 注入，记录并独立核对 primary path | `results/scans/phase1_ed_1796350190/` |
-| 对称 AB 深度扫描、Standard | VERIFIED，HV 双面 650 V、Ed 双面 3500 V/cm，0.25/0.75，8 事件/面/点 | `results/scans/phase1_depth_1796350190/` |
-| 漂移速度/效率分解与对称样本比较 | VERIFIED（小样本筛查） | `results/phase1_physics_validation_20261204.json` |
-| 原装 Magboltz 低场 | VERIFIED，1000/3500 V/cm，全部 2 点及 ROOT 回读 | `results/phase1_gas_installed_low_1796350274/` |
-| 局部 FORMAT 修正 Magboltz 五点扫描 | VERIFIED（指定局部库），1000/3500/65000/70000/87500 V/cm，5 点及 ROOT 回读 | `results/phase1_gas_local_scan_1796350860/` |
-| 原装 Magboltz 高场 | BLOCKED，本机 SST 格式化输出运行错误 | `results/phase1_gas_current_20261203_1796290764/logs/pipeline.log` |
+| 全项目 CMake Release 构建、CTest、Python unittest 和回归工具自测 | VERIFIED，四个程序及测试目标编译，1 个 CTest、16 个 Python unittest、2 个回归自测通过 | `results/07_verification/phase1/phase1_software_tests_1796350515/` |
+| 最终分析模块历史配置兼容及 ROOT 复核 | VERIFIED，新增旧配置回读测试后 17 个 unittest 通过，Phase 0 旧物理统计与 Phase 1 全部每面统计精确一致 | `results/07_verification/phase1/phase1_reanalysis_1796353807/` |
+| Phase 1 连续输运前后严格回归 | VERIFIED，A/B 各 8 个原始事件，4581/11453 端点及旧 ROOT 字段精确相同 | `results/07_verification/phase1/phase1_regression_1796350168/regression.log` |
+| Phase 1 最终配置下已有 HEED 功能严格回归 | VERIFIED，1 条径迹、2 面、21 簇、29 电子及旧 ROOT 精确相同 | `results/07_verification/phase1/phase1_final_heed_1796353070/regression.log` |
+| HV 扫描、Summary 级别、A-only、放大区入口 | VERIFIED，650/660 V，各点 2 注入 | `results/06_parameter_scans/phase1_hv_1796350190/` |
+| Ed 扫描、Debug、B-only、Mesh 上游 | VERIFIED，1000/1500 V/cm，各点 2 注入，记录并独立核对 primary path | `results/06_parameter_scans/phase1_ed_1796350190/` |
+| 对称 AB 深度扫描、Standard | VERIFIED，HV 双面 650 V、Ed 双面 3500 V/cm，0.25/0.75，8 事件/面/点 | `results/06_parameter_scans/phase1_depth_1796350190/` |
+| 漂移速度/效率分解与对称样本比较 | VERIFIED（小样本筛查） | `results/07_verification/phase1/phase1_physics_validation_20261204.json` |
+| 原装 Magboltz 低场 | VERIFIED，1000/3500 V/cm，全部 2 点及 ROOT 回读 | `results/02_gas_transport/phase1_gas_installed_low_1796350274/` |
+| 局部 FORMAT 修正 Magboltz 五点扫描 | VERIFIED（指定局部库），1000/3500/65000/70000/87500 V/cm，5 点及 ROOT 回读 | `results/02_gas_transport/phase1_gas_local_scan_1796350860/` |
+| 原装 Magboltz 高场 | BLOCKED，本机 SST 格式化输出运行错误 | `results/07_verification/phase1/phase1_gas_current_20261203_1796290764/logs/pipeline.log` |
 | 网丝实际几何、ANSYS 网格收敛、全域局部场峰值 | PARTIAL，已有场图采样，缺少真实编织模型与第二套细化网格 | 当前 `field/maps/B2B_3mm` |
 | 新的完整 HEED 径迹/权重场/Ge 动态响应/APV25 定时 | DEFERRED | 六层长期设计 |
 
@@ -110,9 +110,9 @@ python tests/regression.py \
 
 ### 7.2 Magboltz 高场格式修正的独立证据
 
-本机 `/home/thoriatong/garfieldpp/Magboltz/magboltz.f` 第 14023 行 SST `FORMAT` 中 `F9.2' +- '` 缺少逗号；在 `WRITE(6,23)` 输出时原装库 Fortran 运行异常退出。`scripts/build_magboltz_format_fix.py` 复制源码到独立 results 目录并只插入这一逗号，用原构建记录的 `/usr/bin/f95 -O3 -DNDEBUG -fPIC -std=legacy` 和同一 SONAME 编译，没有更改原始文件或安装库。编译与源/库 SHA-256 记录在 `results/phase1_local_magboltz_1796350244/local_magboltz_manifest.json`。该目录中的文件是独立运行产物。
+本机 `/home/thoriatong/garfieldpp/Magboltz/magboltz.f` 第 14023 行 SST `FORMAT` 中 `F9.2' +- '` 缺少逗号；在 `WRITE(6,23)` 输出时原装库 Fortran 运行异常退出。`scripts/build_magboltz_format_fix.py` 复制源码到独立 results 目录并只插入这一逗号，用原构建记录的 `/usr/bin/f95 -O3 -DNDEBUG -fPIC -std=legacy` 和同一 SONAME 编译，没有更改原始文件或安装库。编译与源/库 SHA-256 记录在 `results/02_gas_transport/phase1_local_magboltz_1796350244/local_magboltz_manifest.json`。该目录中的文件是独立运行产物。
 
-首次尝试 `LD_LIBRARY_PATH` 被原装 ELF 的 RPATH 覆盖，预执行 `ldd` 校验阻止了错误来源计算。最终 `B2B_MAGBOLTZ_LOCAL_LIB` 使用单进程 `LD_PRELOAD` 并核实 `ldd` 解析路径及哈希，再运行气体扫描。1000/3500 V/cm 两行（含误差与 NaN）与原装库低场对照文本逐字段完全一致，复核证据 `results/phase1_gas_local_scan_1796350860/low_field_comparison.json`。重新读取原装源码和库的 SHA-256，均与构建修正副本前一致。高场运行的实际值如下。
+首次尝试 `LD_LIBRARY_PATH` 被原装 ELF 的 RPATH 覆盖，预执行 `ldd` 校验阻止了错误来源计算。最终 `B2B_MAGBOLTZ_LOCAL_LIB` 使用单进程 `LD_PRELOAD` 并核实 `ldd` 解析路径及哈希，再运行气体扫描。1000/3500 V/cm 两行（含误差与 NaN）与原装库低场对照文本逐字段完全一致，复核证据 `results/02_gas_transport/phase1_gas_local_scan_1796350860/low_field_comparison.json`。重新读取原装源码和库的 SHA-256，均与构建修正副本前一致。高场运行的实际值如下。
 
 | E (V/cm) | v (cm/ns) | D_L (√cm) | D_T (√cm) | α (cm⁻¹) | η (cm⁻¹) | α−η (cm⁻¹) |
 |---:|---:|---:|---:|---:|---:|---:|
@@ -124,7 +124,7 @@ python tests/regression.py \
 
 高场选择覆盖 65000/70000 V/cm 名义放大场及约 69.3 kV/cm 体区采样最大值，上界为 87.5 kV/cm，有限采样不代表网丝附近全域极值。原生相对 MC 误差保存在 CSV/ROOT，零测量率的相对误差为 NaN，α−η 未假定独立误差。请求碰撞单位 1（10^7），内部可能自动增加碰撞/reiteration；本机 Magboltz RM48 默认种子接口未公开，保存扫描顺序及全日志。修正后的高场值为局部数值验证，原装库高场维持 BLOCKED。
 
-额外实际运行 `python -B analysis/gas_transport.py plan --field-validation results/phase1_regression_1796350168/csv/field_runtime_validation.json --collisions 1 --output results/phase1_gas_plan_from_actual_field_20261204.json`。从 320 个体区采样点的最大电场 69296.8145 V/cm 生成 500–87500 V/cm 的 11 点计划，并包括全部四个名义漂移/放大场。本轮实际计算的是前表所列五点，其余计划点未运行。
+额外实际运行 `python -B analysis/gas_transport.py plan --field-validation results/07_verification/phase1/phase1_regression_1796350168/csv/field_runtime_validation.json --collisions 1 --output results/02_gas_transport/phase1_gas_plan_from_actual_field_20261204.json`。从 320 个体区采样点的最大电场 69296.8145 V/cm 生成 500–87500 V/cm 的 11 点计划，并包括全部四个名义漂移/放大场。本轮实际计算的是前表所列五点，其余计划点未运行。
 
 ### 7.3 可复现运行示例
 
@@ -133,16 +133,39 @@ python tests/regression.py \
 ```bash
 B2B_EVENTS=8 bash scripts/run_validation.sh
 B2B_EVENTS=1 B2B_HEED_MODE=avalanche bash scripts/run_heed_validation.sh
-python tests/regression.py --single-before results/phase0_before_20261203_1796289731_single --single-after results/phase1_regression_1796350168
+python tests/regression.py --single-before results/07_verification/phase0/phase0_before_20261203_1796289731_single --single-after results/07_verification/phase1/phase1_regression_1796350168
 python3 scripts/run_scan.py --axis hv --values 650 660 --active-sides A --events 2 --start-mode amp_entry --output-level summary
 python3 scripts/run_scan.py --axis ed --values 1000 1500 --active-sides B --events 2 --start-mode mesh --output-level debug
 python3 scripts/run_scan.py --axis depth --values 0.25 0.75 --active-sides AB --hv-a 650 --hv-b 650 --ed-a 3500 --ed-b 3500 --events 8
 B2B_GAS_FIELDS=1000,3500 B2B_MAGBOLTZ_COLLISIONS=1 bash scripts/run_gas_transport.sh
-B2B_MAGBOLTZ_LOCAL_LIB="$PWD/results/phase1_local_magboltz_1796350244/libMagboltz.so.11" B2B_GAS_FIELDS=1000,3500,65000,70000,87500 B2B_MAGBOLTZ_COLLISIONS=1 bash scripts/run_gas_transport.sh
+B2B_MAGBOLTZ_LOCAL_LIB="$PWD/results/02_gas_transport/phase1_local_magboltz_1796350244/libMagboltz.so.11" B2B_GAS_FIELDS=1000,3500,65000,70000,87500 B2B_MAGBOLTZ_COLLISIONS=1 bash scripts/run_gas_transport.sh
 ```
 
 独立编译新副本时可执行（必须使用新的 output 目录）：
 
 ```bash
-python3 scripts/build_magboltz_format_fix.py --source /home/thoriatong/garfieldpp/Magboltz/magboltz.f --installed-library /home/thoriatong/garfieldpp/install/lib/libMagboltz.so.11.19 --output results/local_magboltz_new
+python3 scripts/build_magboltz_format_fix.py --source /home/thoriatong/garfieldpp/Magboltz/magboltz.f --installed-library /home/thoriatong/garfieldpp/install/lib/libMagboltz.so.11.19 --output results/02_gas_transport/local_magboltz_new
 ```
+
+## Phase 2 实际新增验收（2026-12-04）
+
+完整证据及结果见 [PHASE2_REPORT.md](PHASE2_REPORT.md)，[几何审查](phase2_geometry_validation.md)，[源码指南](source_reading_guide.md)。不覆盖 Phase 0/1 的原记录。
+
+- `phase2_transport_regression_1796377912/regression.log`：16 事件/16034 旧端点精确回归；后续才运行 2C。
+- `phase2_legacy_heed_regression_20261204/regression.log`：同基准 1 条径迹、21 簇、29 电子、原 ROOT 数值逐项一致。
+- `phase2_software_tests_1796378787/`：完整构建、CTest 1/1，最终 Python 24/24、回归自测 2/2。包括模拟缺值、零事件、源归属、重复穿越、前缀截断拒绝和协方差闭合。
+- `phase2_gas_1796377170`：19 点宏观气体，局部 FORMAT-only 修正库；`phase2_gas_consistency_20261204.json` 核对三种实际 gas、原库/源码、动态库路径。无完整高场微观和宏观数值等价证明。
+- `phase2_refpilot_1796377938` + `phase2_ref64_1796378447`：实际 80/面，四统计面、实际全部电离区域与局部场；3 个一维 scan（各两点16初级），对应 ROOT 及 `phase2_single_comparison_delivery_20261204`。初级 5µm post 两面 64/80，pre 时间差约 2.16 个 SEM 待独立验证，较大样本与 FEM 收敛未完成。
+- 独立 HEED：四个各10000及固定入射参数1000 μ 子；`phase2_primary_comparison_20261204` 与有限窗口泊松参考；`phase2_primary_reproducibility_20261204.json` A/B/AB 各256 条固定种子全部 CSV 字段精确复现。真实局域能量沉积受限，使用转移能量明确标记。
+- 完整 μ 子：`phase2_muon_smoke_{A,B,AB}_8857`（共同成本样本）、`phase2_muon_prefix_{A,B,AB}_event0`（无筛选共同完整首事件）、`phase2_muon_B_1796378377`（无筛选3条 B-only）。对照 `phase2_muon_smoke_comparison_8857_final` 与 `phase2_muon_comparison_event0`。两更长父批次成本停止 exit143、保留失败状态及数据，只在独立校验成功的前缀上分析。禁止将共同 n=1 的时间量作为探测器性能；B 3 条实际协方差闭合验证公式，不估精确分辨率。
+- 真实 2/3.5 mm 场图目录空；真实几何及细网格收敛 BLOCKED。Phase 3 权重场、Ge 动态响应与 APV25 DEFERRED。
+
+最终输出持久化改进额外回归：`phase2_muon_checkpoint_repro_B_8857/checkpoint_regression.json`，4 个 CSV 完全同 SHA-256（10 seed、35626 arrivals、2 event-side、1 paired）；ROOT 回读通过，实际 timeout 和 raw-arrivals 参数写入。最终整体构建与测试见 `phase2_final_validation_retry_20261204`。
+
+## 2026-12-05 Phase 0–2 续验收及 PSI π−
+
+详见 [PHASE02_PSI_VALIDATION_20261205.md](PHASE02_PSI_VALIDATION_20261205.md)；完整构建、CTest、固定种子新旧 CSV/ROOT、原始场图 SHA、29 个 Python 测试及物理统计均有独立日志/数据。新增 π− 350 MeV/c 初级 4×10000、实际三种供电同源完整事件先跑 event 0/1；不足以估计正式时间分辨率。实际网丝局部 FEM 抽样、周期性及近网镜像差异与原同网格直接解检查分开；没有真实 2/3.5 mm、独立 Single MM/同几何细化场图，仍 BLOCKED。Layer 5/6 DEFERRED。
+
+## 2026-12-08 生产管理及完整共同样本
+
+见 [PHASE02_CAMPAIGN_20261208.md](PHASE02_CAMPAIGN_20261208.md)。603 个历史 ROOT 重新通过完整计数/metadata/deep 端点标志核验，0 error；200 共同事例的四个统计树独立逐行回读，11 个 TCanvas/PNG/SVG，实际 2→11 连续样本的前后比较绘图软件验证。Python unittest 35/35、历史固定种子回归与扩展旧字段通过。真实 manifest 预览精准六个缺失工况，严格 203 连续请求拒绝，原始场图、物理核心、冻结输入及 manifest 不变。未进行任何新微观雪崩生产；28800 s 重试由用户手动运行，不能标记为已生产完成。

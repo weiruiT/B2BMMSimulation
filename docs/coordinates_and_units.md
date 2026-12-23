@@ -58,3 +58,11 @@ V_{\rm mesh}=-HV,\quad V_{\rm cathode}=V_{\rm mesh}-E_d\,d_{\rm drift,cm}.
 虚拟统计面的 `MESH_PLANE_OFFSET_UM=5` 是观察约定。对于 s=±1，`pre = meshOuterZ + s*offset`、`post = meshInnerZ - s*offset`，目前分别为 A/B ±0.1128 cm 与 ±0.1095 cm。两面正向穿越均满足 s(z−z_plane) 从正到非正，统计一次首次夹区，时刻由连续 callback 相邻点线性插值。`*_cross_bracket_ns` 是夹区宽度。`depth` 下注入 `z0 = meshOuterZ + s*f*driftGap`，要求位于 pre-plane 上游且阴极内。`amp_entry` 直接在 post-plane 注入，漂移/透网效率不适用。`mid_drift`、`drift`、`mesh` 保留旧物理注入坐标。
 
 所有一级电子创建时间为 0 ns。`drift_time_ns = pre_mesh_time_ns - creation_time_ns`，`mesh_transit_time_ns = post_mesh_time_ns - pre_mesh_time_ns`，均为初始电子且相应观测必须存在。`first_anode_minus_primary_post_ns` 和 `first_ionization_amp_minus_primary_post_ns` 是事件级最小时间减初始电子首达 post 的**有符号**时间差，子代可能先到。`anode_time_spread_ns` 是单事件收集电子时间的总体 RMS（1 个收集电子为 0，零收集为 NaN）。电荷输出 `collected_electron_charge_magnitude_fC = N_collected*1.602176487e-4` 为收集电子电荷幅值，实际电子符号为负。
+
+## Phase 2 追加约定
+
+- HEED 的共同绝对时钟以 A 外气体入口为 t=0；B 入口根据共享直线与 βc 计算，固体段不生成团簇。θ 为相对 −z 的极角、φ 为 xy 方位角；路径长度为实际板层法向长度/|cosθ|（剔除横边截断的运行），不是统一的全局 z 距离。
+- 初级簇及导电电子的各自全局 x,y,z(cm),t(ns)；局部 `mesh_distance_cm` 是距本面网丝**外**包络的正向漂移深度。独立 HEED 气隙覆盖参数 mm 明确转 cm，不改变 FEM。
+- `offset_um` 相对于对应网丝外/内包络取正：pre=z_outer+sign*offset×10⁻⁴ cm、post=z_inner−sign*offset×10⁻⁴ cm。
+- 事件级本征时间为共同绝对 ns；nominal_elapsed=d/|v_d| 是近似相对耗时，nominal_time=团簇创建时刻+该耗时。无定义 NaN，JSON null。相同事件集合的 RMS/SEM/协方差注明样本统计口径。
+- charge 是收集电子数乘项目原有电荷幅值常数 1.602176487×10⁻⁴ fC，不是带符号的真实感应电荷。无真实电流或电子学时间输出。

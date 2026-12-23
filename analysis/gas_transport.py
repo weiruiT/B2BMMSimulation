@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from config.defaults import read_defaults
+from config.result_paths import resolve_existing
 
 FIELD = "electric_field_V_per_cm"
 COLLISIONS = "magboltz_collision_units"
@@ -147,7 +148,7 @@ def save_metadata(run: Path):
     plan = json.loads((run / "gas_scan_plan.json").read_text(encoding="utf-8"))
     defaults = read_defaults()
     source_names = ("CMakeLists.txt", "src/Simulation.hh", "src/gas_transport.cc", "src/check_field.cc",
-                    "config/defaults.py", "scripts/run_gas_transport.sh", "scripts/run_common.sh",
+                    "config/defaults.py", "config/result_paths.py", "scripts/run_gas_transport.sh", "scripts/run_common.sh",
                     "scripts/probe_environment.py", "analysis/gas_transport.py", "field/compose_field.py")
     loaded = []
     for line in (run / "logs/gas_dynamic_libraries.txt").read_text().splitlines():
@@ -220,13 +221,13 @@ def main():
     plan = sub.add_parser("plan")
     source = plan.add_mutually_exclusive_group(required=True)
     source.add_argument("--fields")
-    source.add_argument("--field-validation", type=Path)
+    source.add_argument("--field-validation", type=resolve_existing)
     plan.add_argument("--collisions", type=int, required=True)
     plan.add_argument("--output", type=Path, required=True)
     result = sub.add_parser("archive")
-    result.add_argument("--run", type=Path, required=True)
+    result.add_argument("--run", type=resolve_existing, required=True)
     meta = sub.add_parser("metadata")
-    meta.add_argument("--run", type=Path, required=True)
+    meta.add_argument("--run", type=resolve_existing, required=True)
     args = parser.parse_args()
     if args.command == "archive":
         archive(args.run)

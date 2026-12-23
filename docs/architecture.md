@@ -56,4 +56,23 @@ results/  只新增 run ID，保留全部已有数据
 | `scripts/run_scan.py` | 固定配置与种子 → `build_point` → 单点运行入口 → 校验实际电势 → 汇总/ROOT 回读 | 单点独立运行，`ScanSummary` 一行/工作点/面 |
 | `tests/` | CTest 轨迹算法、独立 Python 测试、`regression.py`、`physics_validation.py` | 软件回归与物理一致性筛查 |
 
-本机库在 `EnableDriftLines(true); SetCollisionSteps(1)` 时保存路径会重置参与方向归一化的 `nColl`，实际曾造成固定种子端点变化（保留 `results/phase1_dev_20261203_1796290619` 作为开发对照）。实际方案关闭原生细分路径存储，采集 pre-step callback，使用本机 CPU Normal 逐个 seed 的提交顺序和完整初态（位置、时间、能量、方向）、端点及时间序列检查观测。API 未提供显式父子 ID 或解析穿越回调。归属不明的轨迹令该运行失败。仅 Debug 持久化初始电子路径。固定随机数及场图时，新方案旧字段和端点与基准精确相同，见验收。
+本机库在 `EnableDriftLines(true); SetCollisionSteps(1)` 时保存路径会重置参与方向归一化的 `nColl`，实际曾造成固定种子端点变化（保留 `results/07_verification/phase1/phase1_dev_20261203_1796290619` 作为开发对照）。实际方案关闭原生细分路径存储，采集 pre-step callback，使用本机 CPU Normal 逐个 seed 的提交顺序和完整初态（位置、时间、能量、方向）、端点及时间序列检查观测。API 未提供显式父子 ID 或解析穿越回调。归属不明的轨迹令该运行失败。仅 Debug 持久化初始电子路径。固定随机数及场图时，新方案旧字段和端点与基准精确相同，见验收。
+
+## Phase 2 调用关系增量
+
+```text
+run_primary_heed.sh
+  -> primary_heed -> PrimaryIonisation.hh: DriftSlab / TrackHeed
+  -> phase2_primary.py -> primary.root (冻结 event/side/cluster/electron)
+run_validation.sh
+  -> compose / check_field -> single_electron
+  -> ElectronTransport::simulate -> measurePlanes / ionisationRegion
+  -> summarize.py + phase2_single.py（可选）
+run_muon_response.sh
+  -> compose / check_field -> phase2_muon.py prepare（来源、气体、几何、Ed）
+  -> muon_response -> 每个冻结初级电子 ElectronTransport::simulate
+  -> phase2_muon.py analyze -> 聚合单侧/联合事件 ROOT
+  -> phase2_compare_muon.py -> 五种实际工作及分析范围共同样本
+```
+
+`ElectronTransport.hh` 是新 muon 和原单电子共享的连续输运实现，不创建另一套雪崩物理。Phase 2B 的 gas-only 板层研究与工作电场无依赖；以其冻结 CSV 为 2C 输入，来源 SHA-256 写入响应 metadata。Phase 1 原始 `heed_track` 入口保留，与新模块共享 DriftSlab。分析函数与 C++ 物理过程分离；Python 输出写 ROOT、回读并作图。详见 [源码阅读指南](source_reading_guide.md)。

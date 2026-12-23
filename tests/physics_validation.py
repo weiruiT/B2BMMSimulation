@@ -12,6 +12,9 @@ import itertools
 import json
 import math
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from config.result_paths import resolve_existing
 import statistics
 
 
@@ -128,9 +131,9 @@ def drift_screen(transport_run, gas_run):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--transport-run", required=True, type=Path)
-    p.add_argument("--gas-run", required=True, type=Path)
-    p.add_argument("--symmetry-runs", nargs="*", type=Path, default=[])
+    p.add_argument("--transport-run", required=True, type=resolve_existing)
+    p.add_argument("--gas-run", required=True, type=resolve_existing)
+    p.add_argument("--symmetry-runs", nargs="*", type=resolve_existing, default=[])
     p.add_argument("--output", required=True, type=Path)
     args = p.parse_args()
     payload = {"drift_and_transmission": drift_screen(args.transport_run, args.gas_run),

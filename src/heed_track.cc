@@ -1,4 +1,5 @@
 #include "Simulation.hh"
+#include "PrimaryIonisation.hh"
 #include <Garfield/AvalancheMicroscopic.hh>
 #include <Garfield/ComponentConstant.hh>
 #include <Garfield/FundamentalConstants.hh>
@@ -18,35 +19,7 @@ namespace {
 constexpr double electronEnergy_eV = b2b::defaults::initialElectronEnergy_eV;
 constexpr double noArrival = std::numeric_limits<double>::quiet_NaN();
 
-struct DriftSlab {
-  int sign;
-  double zmin, zmax;
-  Garfield::ComponentConstant component;
-  Garfield::Sensor sensor;
-  Garfield::TrackHeed track{&sensor};
-
-  DriftSlab(int side, const b2b::Geometry& g, double transverseHalfWidth,
-            Garfield::MediumMagboltz& gas, const std::string& particle, double momentum)
-      : sign(side), zmin(std::min(g.meshOuterZ_cm(side), g.cathodeZ_cm(side))),
-        zmax(std::max(g.meshOuterZ_cm(side), g.cathodeZ_cm(side))) {
-    component.SetArea(-transverseHalfWidth, -transverseHalfWidth, zmin,
-                      transverseHalfWidth, transverseHalfWidth, zmax);
-    component.SetMedium(&gas);
-    component.SetElectricField(0., 0., 0.);
-    sensor.AddComponent(&component);
-    sensor.SetArea(-transverseHalfWidth, -transverseHalfWidth, zmin,
-                   transverseHalfWidth, transverseHalfWidth, zmax);
-    track.SetParticle(particle);
-    track.SetMomentum(momentum);
-    track.EnableDeltaElectronTransport();
-    track.EnablePhotonReabsorption(true);
-  }
-
-  char label() const { return sign > 0 ? 'A' : 'B'; }
-
-  // For an incoming particle moving along -z, both slabs start at their +z edge.
-  double entrance() const { return zmax - std::min(1.e-6, 0.01 * (zmax - zmin)); }
-};
+using b2b::DriftSlab;
 
 struct Arrival {
   std::size_t collected = 0;

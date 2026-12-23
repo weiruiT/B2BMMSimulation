@@ -1,0 +1,1 @@
+{"model":"TEST_ONLY","actual_mu_cm2_V_ns":1e-9,"diffusion":false,"physical_stop_ns":120000,"long_dt_ns":1.25,"long_bins":96080,"step_cm":0.000025}

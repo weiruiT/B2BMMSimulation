@@ -32,8 +32,13 @@ if [[ $output_level != standard ]]; then
   exit 2
 fi
 
-run_dir="$project_dir/results/$run_id"
-mkdir -p -- "$project_dir/results"
+if [[ $mode == ionization ]]; then
+  category=04_primary_ionisation
+else
+  category=05_muon_response
+fi
+run_dir="$(python3 config/result_paths.py new-run "$category" "$run_id")"
+mkdir -p -- "$(dirname -- "$run_dir")"
 mkdir -- "$run_dir"
 status_file="$run_dir/run_status.json"
 write_status() {
@@ -79,7 +84,7 @@ defaults = read_defaults()
 sources = (
     "CMakeLists.txt", "src/Simulation.hh", "src/check_field.cc", "src/heed_track.cc",
     "field/compose_field.py", "scripts/probe_environment.py", "scripts/run_common.sh",
-    "scripts/run_heed_validation.sh", "analysis/summarize_heed.py", "config/defaults.py", "config/defaults.env",
+    "scripts/run_heed_validation.sh", "analysis/summarize_heed.py", "config/defaults.py", "config/result_paths.py", "config/defaults.env",
 )
 metadata = {
     "scope": "paired_track_heed_smoke_validation",
