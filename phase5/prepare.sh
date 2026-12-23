@@ -2,9 +2,12 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 dst=${1:?fresh directory}
+python_bin="${B2B_PYTHON:-$(command -v python3)}"
+root_prefix="$(root-config --prefix)"
+garfield_prefix="${GARFIELD_INSTALL:?Source the Garfield++ environment first}"
 bash scripts/prepare_reference_signal.sh "$dst"
 cp phase5/{Plane.hh,test_plane.cc,offline.cc} "$dst/src/"
-python - "$dst" <<'PY'
+"$python_bin" - "$dst" <<'PY'
 from pathlib import Path
 import sys
 p=Path(sys.argv[1])/"src/single_electron.cc"
@@ -33,7 +36,7 @@ foreach(prog offline test_plane)
 endforeach()
 add_test(NAME p5_plane_rng COMMAND test_plane)
 END
-cmake -S "$dst" -B "$dst/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$GARFIELD_INSTALL;$HOME/miniforge3/envs/hep_env" -DPython3_EXECUTABLE="$(command -v python)"
+cmake -S "$dst" -B "$dst/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$garfield_prefix;$root_prefix" -DPython3_EXECUTABLE="$python_bin"
 cmake --build "$dst/build" --parallel 2 --target single_electron test_plane test_transport offline signal_validation
 ctest --test-dir "$dst/build" --output-on-failure
 (cd "$dst" && sha256sum src/* config/defaults.env build/bin/{single_electron,offline} > engine.sha256)

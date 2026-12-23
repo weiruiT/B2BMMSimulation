@@ -13,8 +13,7 @@ export B2B_PRIMARY_PARTICLE="$particle"
 sides="${B2B_PRIMARY_SIDES:-AB}"
 theta="${B2B_THETA_DEG:-0}"
 phi="${B2B_PHI_DEG:-0}"
-basis="${B2B_BASIS:-$project_dir/field/maps/B2B_3mm}"
-if [[ -z ${B2B_BASIS:-} && ! -d $basis ]]; then basis=/mnt/f/ANSYScleanWork/B2B_MM/fieldmaps/B2B_3mm; fi
+basis="$(resolve_basis)"
 read -r pitch gapamp_a gapamp_b < "$basis/geometry.txt"
 # Read default gas slab lengths from the actual reference map, not a second
 # independent set of detector dimensions.

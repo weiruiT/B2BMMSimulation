@@ -63,11 +63,8 @@ def execute(args):
                 B2B_MOMENTUM_EV=str(t["momentum_MeV_c"]*1e6),
                 B2B_THETA_DEG=str(t["theta_deg"]),B2B_PHI_DEG=str(t["phi_deg"]),
                 B2B_PRIMARY_GAP_A_MM="3",B2B_PRIMARY_GAP_B_MM="3",
-                B2B_PRIMARY_SIDES="AB",B2B_CONDA_ENV="hep_env",B2B_TIMEOUT=str(args.timeout))
-            basis=PROJECT/"field/maps/B2B_3mm"
-            if not basis.is_dir():
-                basis=Path("/mnt/f/ANSYScleanWork/B2B_MM/fieldmaps/B2B_3mm")
-            env["B2B_BASIS"]=str(basis)
+                B2B_PRIMARY_SIDES="AB",B2B_TIMEOUT=str(args.timeout))
+            env.setdefault("B2B_CONDA_ENV", "hep_env")
             count+=1
             subprocess.run(["bash","scripts/run_primary_heed.sh"],cwd=PROJECT,env=env,check=True)
         info,_,_,_=load_reference(primary_run=t["run_id"])

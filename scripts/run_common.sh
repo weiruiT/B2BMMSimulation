@@ -49,7 +49,7 @@ prepare_environment() {
   fi
   local garfield_install="$GARFIELD_INSTALL"
   source "$B2B_GARFIELD_SETUP"
-  export CMAKE_PREFIX_PATH="$garfield_install${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+  export CMAKE_PREFIX_PATH="$garfield_install:$B2B_ENV_PREFIX${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
   for command_name in python3 root-config cmake c++ timeout; do command -v "$command_name"; done
   python3 --version
   root-config --version
@@ -58,11 +58,21 @@ prepare_environment() {
   "$B2B_PYTHON" -c 'import ROOT; print("PyROOT", ROOT.gROOT.GetVersion())'
 }
 
-compose_working_field() {
-  basis="${B2B_BASIS:-$project_dir/field/maps/B2B_3mm}"
-  if [[ -z ${B2B_BASIS:-} && ! -d $basis ]]; then
-    basis=/mnt/f/ANSYScleanWork/B2B_MM/fieldmaps/B2B_3mm
+resolve_basis() {
+  local selected="${B2B_BASIS:-$project_dir/field/maps/B2B_3mm}"
+  local legacy=/mnt/f/ANSYScleanWork/B2B_MM/fieldmaps/B2B_3mm
+  if [[ -z ${B2B_BASIS:-} && ! -d $selected && -d $legacy ]]; then
+    selected="$legacy"
   fi
+  if [[ ! -f "$selected/geometry.txt" ]]; then
+    echo "Missing reference geometry: $selected/geometry.txt (set B2B_BASIS)" >&2
+    return 2
+  fi
+  printf '%s\n' "$selected"
+}
+
+compose_working_field() {
+  basis="$(resolve_basis)"
   case_dir="$run_dir/case"
   "$B2B_PYTHON" field/compose_field.py --basis "$basis" --output "$case_dir" \
     --hv-a "$hv_a" --ed-a "$ed_a" --hv-b "$hv_b" --ed-b "$ed_b" --verify --audit
@@ -70,7 +80,7 @@ compose_working_field() {
 
 build_simulation() {
   build_dir="$run_dir/build"
-  cmake -S . -B "$build_dir" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$CMAKE_PREFIX_PATH" \
+  cmake -S . -B "$build_dir" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${CMAKE_PREFIX_PATH//:/;}" \
     -DPython3_EXECUTABLE="$B2B_PYTHON" -DB2B_DEFAULTS_FILE="$B2B_DEFAULTS_FILE"
   cmake --build "$build_dir" --target check_field "$@" --parallel 2
 }
