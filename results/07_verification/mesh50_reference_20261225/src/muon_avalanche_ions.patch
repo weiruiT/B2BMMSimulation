@@ -1,0 +1,55 @@
+--- a/muon_response.cc
++++ b/muon_response.cc
+@@ -49,17 +49,20 @@
+     if (!std::getline(input,line) || split(line).size()!=14 || line.find("event,side,cluster,electron,x_cm,y_cm,z_cm,t_ns,mesh_distance_cm,in_drift,")!=0)
+       throw std::runtime_error("Unexpected HEED conduction-electron source schema");
+     b2b::fs::create_directories(run/"csv");
+-    std::ofstream output(run/"csv/electron_transport.csv"),arrivalOutput,terminalOutput;
++    std::ofstream output(run/"csv/electron_transport.csv"),arrivalOutput,terminalOutput,ionOutput;
+     const char* flag=std::getenv("B2B_MUON_ARRIVALS"); const bool saveArrivals=!flag||std::string(flag)!="0";
+     const char* terminalFlag=std::getenv("B2B_PARTICLE_ENDPOINTS");
+     const bool saveTerminals=terminalFlag && std::string(terminalFlag)=="1";
+     if (saveArrivals) arrivalOutput.open(run/"csv/collected_arrivals.csv");
+     if (saveTerminals) terminalOutput.open(run/"csv/electron_endpoints.csv");
+-    if (!output||(saveArrivals&&!arrivalOutput)||(saveTerminals&&!terminalOutput)) throw std::runtime_error("Cannot write response tables");
++    ionOutput.open(run/"csv/avalanche_ions.csv");
++    if (!output||(saveArrivals&&!arrivalOutput)||(saveTerminals&&!terminalOutput)||!ionOutput) throw std::runtime_error("Cannot write response tables");
++    ionOutput << std::setprecision(17) << "event,x_cm,y_cm,z_cm,t_ns\n";
++    if (!ionOutput) throw std::runtime_error("Cannot write avalanche ion birth table header");
+     output << std::setprecision(17) << "event,side,cluster,electron,seed,x_cm,y_cm,z_cm,creation_t_ns,transported,primary_status,primary_loss_type,ne,ni,n_endpoints,n_collected,pre_eligible,post_eligible,primary_pre,primary_post,descendants_post,any_post,post_yield,first_pre_ns,first_post_ns,first_ionisation_ns,first_amp_ns,first_anode_ns,mean_anode_ns,last_anode_ns,arrival_rms_ns,charge_magnitude_fC,n_ion_drift,n_ion_mesh,n_ion_amp,n_ion_outside,primary_end_x_cm,primary_end_y_cm,primary_end_z_cm,primary_end_t_ns,seed_elapsed_s\n";
+     if (saveArrivals) arrivalOutput << std::setprecision(17) << "event,side,cluster,electron,endpoint,t_ns\n";
+     if (saveTerminals) terminalOutput << std::setprecision(17) << "event,side,cluster,electron,endpoint,x_cm,y_cm,z_cm,t_ns,status,collected\n";
+-    const auto timeStart=std::chrono::steady_clock::now(); int previousEvent=-1; std::size_t transported=0,sourceRows=0;
++    const auto timeStart=std::chrono::steady_clock::now(); int previousEvent=-1; std::size_t transported=0,sourceRows=0,ionRows=0,expectedIons=0;
+     // Primary event, cluster and electron identity come from the frozen HEED
+     // tables. Each independent avalanche uses a deterministic identity seed.
+     // Changing electrode activation cannot change ionisation or seed assignment.
+@@ -106,6 +109,17 @@
+         if(saveTerminals) terminalOutput.flush();
+         if (signal) signal->record(avalanche,obs,g,sign,stream);
+         seedWall=std::chrono::duration<double>(std::chrono::steady_clock::now()-seedStart).count();
++        if (obs.ni<0||static_cast<std::size_t>(obs.ni)!=obs.ionisations.size())
++          throw std::runtime_error("Ionisation callback count disagrees with positive avalanche ions");
++        expectedIons+=obs.ionisations.size();
++        for (const auto& ion:obs.ionisations) {
++          if (!(std::isfinite(ion.x_cm)&&std::isfinite(ion.y_cm)&&std::isfinite(ion.z_cm)&&std::isfinite(ion.t_ns)))
++            throw std::runtime_error("Nonfinite avalanche ion birth");
++          ionOutput << event << ',' << ion.x_cm << ',' << ion.y_cm << ',' << ion.z_cm << ',' << ion.t_ns << '\n';
++          ++ionRows;
++        }
++        ionOutput.flush();
++        if (!ionOutput||ionRows!=expectedIons) throw std::runtime_error("Avalanche ion birth table write failed");
+         ++transported;
+       }
+       output << event << ',' << side << ',' << cluster << ',' << electron << ',' << stream << ',' << x << ',' << y << ',' << z << ',' << t
+@@ -132,7 +146,9 @@
+              << "\",\"seed\":" << seed << ",\"source_electrons\":" << sourceRows << ",\"transported_electrons\":" << transported
+              << ",\"elapsed_s\":" << elapsed << ",\"raw_arrivals\":" << (saveArrivals?"true":"false")
+              << ",\"raw_endpoints\":" << (saveTerminals?"true":"false") << "}\n";
+-    if (!output||!settings||(saveArrivals&&!arrivalOutput)||(saveTerminals&&!terminalOutput)) throw std::runtime_error("Response write failed");
++    ionOutput.flush();
++    if (!output||!settings||(saveArrivals&&!arrivalOutput)||(saveTerminals&&!terminalOutput)||
++        !ionOutput||ionRows!=expectedIons) throw std::runtime_error("Response write failed");
+     return 0;
+   } catch (const std::exception& error) {std::cerr << "ERROR: " << error.what() << '\n';return 1;}
+ }
